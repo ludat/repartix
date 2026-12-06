@@ -29,3 +29,6 @@ node_modules/
 # Task files
 # tasks.json
 # tasks/
+
+# Perfil del devShell de CI (raíz de GC, ver tests.yml)
+/.nix-ci-shell*

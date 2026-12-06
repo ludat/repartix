@@ -6,6 +6,9 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     services:
       postgres:
         image: postgres:18-alpine
@@ -27,18 +30,24 @@ jobs:
       - name: Set up Nix
         uses: nixbuild/nix-quick-install-action@v34
         with:
-          # Por defecto nix construye una derivación a la vez. Las ~270
-          # dependencias Haskell (que no están en ningún caché) son muchas
-          # derivaciones chicas: en paralelo aprovechan todos los núcleos.
           nix_conf: |
             max-jobs = auto
             cores = 0
 
       - name: Restore and save Nix store
-        uses: nix-community/cache-nix-action@v6
+        uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          primary-key: nix-tests-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-tests-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+          purge: true
+          purge-prefixes: nix-tests-${{ runner.os }}-
+          purge-created: 0
+          purge-primary-key: never
+
+      - name: Set up dev shell
+        run: |
+          nix develop .#ci --profile ./.nix-ci-shell --command true
 
       - name: Restore and save stack cache
         uses: actions/cache@v4
@@ -50,8 +59,6 @@ jobs:
           restore-keys: |
             stack-${{ runner.os }}-
 
-      # `nix build` (stacklock2nix) lee el .cabal commiteado, así que tiene que
-      # estar al día con `package.yaml`.
       - name: Verify repartix.cabal is up to date
         run: |
           nix develop .#ci --command hpack --force

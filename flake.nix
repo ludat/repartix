@@ -90,19 +90,12 @@
               self'.packages.migrations
             ];
             nativeBuildInputs = with pkgs; [
-              # GHC "pelado", sin paquetes: las dependencias las maneja stack.
               baseHaskellPackages.ghc
               stack
               hpack
-              # La misma versión que usa el plugin de HLS (el formato depende
-              # de la versión de fourmolu, no del GHC), pero del set por
-              # defecto de nixpkgs, que está en el caché.
-              pkgs.haskellPackages.fourmolu
+              fourmolu
               pkg-config
-
-              # Usados en runtime por la app (y los tests).
               cbc
-              tesseract
             ];
             # Librerías nativas que linkean las dependencias de Haskell.
             buildInputs = with pkgs; [
@@ -118,6 +111,7 @@
             nativeBuildInputs = with pkgs; [
               toolsHaskellPackages.haskell-language-server
               ghcid
+              tesseract
 
               kubernetes-helm
               kind
