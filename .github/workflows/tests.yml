@@ -6,6 +6,9 @@ on:
 jobs:
   tests:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: write
     services:
       postgres:
         image: postgres:18-alpine
@@ -26,41 +29,68 @@ jobs:
 
       - name: Set up Nix
         uses: nixbuild/nix-quick-install-action@v34
+        with:
+          nix_conf: |
+            max-jobs = auto
+            cores = 0
 
       - name: Restore and save Nix store
-        uses: nix-community/cache-nix-action@v6
+        uses: nix-community/cache-nix-action@v7
         with:
-          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
-          restore-prefixes-first-match: nix-${{ runner.os }}-
+          primary-key: nix-tests-${{ runner.os }}-${{ hashFiles('**/*.nix', '**/flake.lock') }}
+          restore-prefixes-first-match: nix-tests-${{ runner.os }}-
+          gc-max-store-size-linux: 6G
+          purge: true
+          purge-prefixes: nix-tests-${{ runner.os }}-
+          purge-created: 0
+          purge-primary-key: never
+
+      - name: Set up dev shell
+        run: |
+          nix develop .#ci --profile ./.nix-ci-shell --command true
+
+      - name: Restore and save stack cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.stack
+            .stack-work
+          key: stack-${{ runner.os }}-${{ hashFiles('stack.yaml', 'stack.yaml.lock', 'package.yaml', 'flake.lock') }}
+          restore-keys: |
+            stack-${{ runner.os }}-
+
+      - name: Verify repartix.cabal is up to date
+        run: |
+          nix develop .#ci --command hpack --force
+          git diff --exit-code repartix.cabal
 
       - name: Run Haskell tests
         run: |
-          nix develop --command cabal update
-          nix develop --command cabal test --test-show-details=always
+          nix develop .#ci --command stack test
 
       - name: Verify Haskell
         run: |
-          nix develop --command fourmolu -i src test
+          nix develop .#ci --command fourmolu --mode check src test
 
 
       - name: Install elm dependencies
         working-directory: ./ui
         run: |
           export ELM_HOME=$PWD/.elm-home
-          nix develop --command pnpm install --frozen-lockfile
+          nix develop .#ci --command pnpm install --frozen-lockfile
 
       - name: Build elm
         working-directory: ./ui
         run: |
-          nix develop --command pnpm build
+          nix develop .#ci --command pnpm build
 
       - name: Verify elm
         working-directory: ./ui
         run: |
-          nix develop --command pnpm format
-          nix develop --command pnpm review
+          nix develop .#ci --command pnpm format
+          nix develop .#ci --command pnpm review
 
       - name: Run elm tests
         working-directory: ./ui
         run: |
-          nix develop --command pnpm test
+          nix develop .#ci --command pnpm test
