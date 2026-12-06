@@ -65,8 +65,6 @@
                 #
                 # Tampoco se genera documentación (haddock): nadie la usa y
                 # sumaba tiempo de build en cada uno de los ~270 paquetes.
-                # `hyperlinkSource` va aparte porque nixpkgs mete hscolour en
-                # el build aunque no se corra haddock.
                 mkDerivation =
                   args:
                   hprev.mkDerivation (
@@ -74,7 +72,6 @@
                     // {
                       doCheck = false;
                       doHaddock = false;
-                      hyperlinkSource = false;
                     }
                   );
 
