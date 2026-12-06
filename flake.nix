@@ -3,12 +3,7 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    # Arma el package set de Haskell a partir de `stack.yaml` y
-    # `stack.yaml.lock`, que son la única fuente de verdad de las dependencias.
     stacklock2nix.url = "github:cdepillabout/stacklock2nix";
-    # Índice de Hackage (.cabal + hashes de los tarballs). El que trae nixpkgs
-    # suele ser más viejo que el snapshot de stack; tiene que cubrir todo lo
-    # que aparece en `stack.yaml.lock`.
     all-cabal-hashes = {
       url = "github:commercialhaskell/all-cabal-hashes/hackage";
       flake = false;
@@ -28,43 +23,29 @@
           ...
         }:
         let
-          # Tiene que ser el mismo GHC que el del snapshot de `stack.yaml`
-          # (nightly-2026-12-04 -> GHC 9.12.4). Stack no instala GHC: usa este, que es
-          # el mismo con el que están compilados HLS y fourmolu del devShell.
           ghcVersion = "ghc9124";
           baseHaskellPackages = pkgs.haskell.packages.${ghcVersion};
 
+          haskellSrc = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./stack.yaml
+              ./stack.yaml.lock
+              ./package.yaml
+              ./repartix.cabal
+              ./LICENSE
+              ./src
+              ./test
+            ];
+          };
+
           stacklock = pkgs.stacklock2nix {
-            stackYaml = ./stack.yaml;
+            stackYaml = "${haskellSrc}/stack.yaml";
             baseHaskellPkgSet = baseHaskellPackages;
             all-cabal-hashes = inputs.all-cabal-hashes;
 
-            # Del repo solo entra al build de Haskell lo que lo afecta, así
-            # tocar `ui/` o `migrations/` no recompila el backend.
-            localPkgFilter =
-              _defaultFilter: _pkgName: path: _type:
-              let
-                rel = lib.removePrefix (toString ./.) (toString path);
-              in
-              builtins.elem rel [
-                "/package.yaml"
-                "/repartix.cabal"
-                "/LICENSE"
-              ]
-              || lib.hasPrefix "/src" rel
-              || lib.hasPrefix "/test" rel;
-
             additionalHaskellPkgSetOverrides =
-              hfinal: hprev: {
-                # No se corren los tests de ningún paquete, igual que hace
-                # stack con las dependencias. Los de las dependencias forman
-                # ciclos (base64-bytestring -> typed-process -> hint ->
-                # QuickCheck -> ... -> base64-bytestring) que terminan en
-                # "infinite recursion", y los de repartix necesitan postgres:
-                # corren en CI con `stack test`.
-                #
-                # Tampoco se genera documentación (haddock): nadie la usa y
-                # sumaba tiempo de build en cada uno de los ~270 paquetes.
+              hfinal: hprev: with pkgs.haskell.lib.compose; {
                 mkDerivation =
                   args:
                   hprev.mkDerivation (
@@ -75,11 +56,7 @@
                     }
                   );
 
-                # stacklock2nix reemplaza cada paquete por la versión del
-                # snapshot, y con eso se pierden los arreglos por paquete de
-                # nixpkgs (pkgs/development/haskell-modules/configuration-nix.nix).
-                # Los que hacen falta se copian acá, idénticos a los de nixpkgs.
-                postgresql-libpq-configure = pkgs.haskell.lib.compose.overrideCabal (drv: {
+                postgresql-libpq-configure = overrideCabal (drv: {
                   librarySystemDepends = (drv.librarySystemDepends or [ ]) ++ [ pkgs.libpq ];
                   libraryToolDepends = (drv.libraryToolDepends or [ ]) ++ [ pkgs.libpq.pg_config ];
                 }) hprev.postgresql-libpq-configure;
@@ -88,15 +65,9 @@
 
           repartixHaskellPackages = stacklock.pkgSet;
 
-          # Herramientas de desarrollo (HLS, fourmolu) compiladas con el mismo
-          # GHC que el proyecto. No las usa el build de producción.
           toolsHaskellPackages = baseHaskellPackages.override (old: {
             overrides = lib.composeExtensions (old.overrides or (_: _: { })) (
               hfinal: hprev: {
-                # GHC 9.12.4 entra en pánico (GHC.Core.Subst) compilando
-                # `Development.IDE.Core.Shake` de ghcide con profiling, y por
-                # eso HLS para este GHC no está en el caché de nixpkgs. Sin
-                # profiling compila bien, y las herramientas no lo necesitan.
                 mkDerivation = args: hprev.mkDerivation (args // { enableLibraryProfiling = false; });
               }
             );
@@ -132,14 +103,11 @@
               # Usados en runtime por la app (y los tests).
               cbc
               tesseract
-              glpk
             ];
             # Librerías nativas que linkean las dependencias de Haskell.
             buildInputs = with pkgs; [
               zlib
               libpq
-              blas
-              lapack
             ];
           };
 
@@ -150,7 +118,6 @@
             nativeBuildInputs = with pkgs; [
               toolsHaskellPackages.haskell-language-server
               ghcid
-              pkgs.haskellPackages.cabal-gild
 
               kubernetes-helm
               kind
