@@ -85,11 +85,11 @@
           # caché de nixpkgs: no compila HLS ni nada pesado.
           devShells.ci = pkgs.mkShell {
             name = "repartix-ci";
-            inputsFrom = [
-              self'.packages.elm-ui
-              self'.packages.migrations
-            ];
+
+            inputsFrom = [ self'.packages.migrations ];
             nativeBuildInputs = with pkgs; [
+              pnpm
+              nodejs
               baseHaskellPackages.ghc
               stack
               hpack
@@ -117,6 +117,7 @@
               kind
               process-compose
               mailpit
+              postgresql
             ];
           };
 

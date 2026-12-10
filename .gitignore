@@ -32,3 +32,6 @@ node_modules/
 
 # Perfil del devShell de CI (raíz de GC, ver tests.yml)
 /.nix-ci-shell*
+
+# Estado local del sandbox del agente (postgres, etc.)
+/.sandbox/
