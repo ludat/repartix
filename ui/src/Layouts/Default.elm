@@ -256,50 +256,53 @@ viewNavbar location unread currentUser =
 
 viewUserIcon : Location -> WebData User -> Html Msg
 viewUserIcon location currentUser =
-    let
-        icon =
-            case currentUser of
-                Success _ ->
-                    "bi bi-person-circle fs-5"
+    case currentUser of
+        Success user ->
+            viewUserMenu user
 
-                _ ->
-                    "bi bi-person fs-5"
+        Loading ->
+            span [ class "p-1 text-body-secondary", Attr.attribute "aria-label" "Cargando sesión" ]
+                [ i [ class "bi bi-person fs-5" ] [] ]
 
-        menuItems =
-            case currentUser of
-                Success user ->
-                    [ li [] [ span [ class "dropdown-header text-truncate" ] [ text user.email ] ]
-                    , li [] [ hr [ class "dropdown-divider" ] [] ]
-                    , li []
-                        [ button
-                            [ type_ "button", class "dropdown-item", Telemetry.click "navbar.account", onClick (NavigateAndClose Path.Cuenta) ]
-                            [ text "Mi cuenta" ]
-                        ]
-                    , li []
-                        [ button
-                            [ type_ "button", class "dropdown-item", Telemetry.click "navbar.logout", onClick DoLogout ]
-                            [ text "Cerrar sesión" ]
-                        ]
-                    ]
+        _ ->
+            button
+                [ type_ "button"
+                , class "btn btn-link text-reset text-decoration-none p-1 d-flex align-items-center gap-1"
+                , Telemetry.click "navbar.login"
+                , onClick (GoToLoginAndClose location)
+                ]
+                [ i [ class "bi bi-person fs-5" ] []
+                , span [] [ text "Acceder" ]
+                ]
 
-                _ ->
-                    [ li []
-                        [ button
-                            [ type_ "button", class "dropdown-item", Telemetry.click "navbar.login", onClick (GoToLoginAndClose location) ]
-                            [ text "Iniciar sesión" ]
-                        ]
-                    ]
-    in
+
+viewUserMenu : User -> Html Msg
+viewUserMenu user =
     div [ class "dropdown" ]
         [ button
             [ type_ "button"
-            , class "btn btn-link text-reset p-1"
+            , class "btn btn-link text-reset text-decoration-none p-1 d-flex align-items-center gap-1 dropdown-toggle"
             , Attr.attribute "data-bs-toggle" "dropdown"
             , Attr.attribute "aria-expanded" "false"
             , Attr.attribute "aria-label" "Cuenta"
             ]
-            [ i [ class icon ] [] ]
-        , ul [ Attr.id "navbar-menu-cuenta", class "dropdown-menu dropdown-menu-end" ] menuItems
+            [ i [ class "bi bi-person-circle fs-5" ] []
+            , span [ class "text-truncate", Attr.style "max-width" "10rem" ] [ text user.nombre ]
+            ]
+        , ul [ Attr.id "navbar-menu-cuenta", class "dropdown-menu dropdown-menu-end" ]
+            [ li [] [ span [ class "dropdown-header text-truncate" ] [ text user.email ] ]
+            , li [] [ hr [ class "dropdown-divider" ] [] ]
+            , li []
+                [ button
+                    [ type_ "button", class "dropdown-item", Telemetry.click "navbar.account", onClick (NavigateAndClose Path.Cuenta) ]
+                    [ text "Mi cuenta" ]
+                ]
+            , li []
+                [ button
+                    [ type_ "button", class "dropdown-item", Telemetry.click "navbar.logout", onClick DoLogout ]
+                    [ text "Cerrar sesión" ]
+                ]
+            ]
         ]
 
 

@@ -20,7 +20,7 @@ type alias CreateGrupoParams  =
 
 jsonDecCreateGrupoParams : Json.Decode.Decoder ( CreateGrupoParams )
 jsonDecCreateGrupoParams =
-   Json.Decode.succeed (\pgrupoName pgrupoParticipante -> {grupoName = pgrupoName, grupoParticipante = pgrupoParticipante})
+   Json.Decode.succeed CreateGrupoParams
    |> required "grupoName" (Json.Decode.string)
    |> required "grupoParticipante" (Json.Decode.string)
 
@@ -39,7 +39,7 @@ type alias CreateGrupoAsUserParams  =
 
 jsonDecCreateGrupoAsUserParams : Json.Decode.Decoder ( CreateGrupoAsUserParams )
 jsonDecCreateGrupoAsUserParams =
-   Json.Decode.succeed (\pgrupoName -> {grupoName = pgrupoName}) |> custom (Json.Decode.string)
+   Json.Decode.succeed CreateGrupoAsUserParams |> custom (Json.Decode.string)
 
 jsonEncCreateGrupoAsUserParams : CreateGrupoAsUserParams -> Value
 jsonEncCreateGrupoAsUserParams  val =
@@ -52,7 +52,7 @@ type alias RequestCodeParams  =
 
 jsonDecRequestCodeParams : Json.Decode.Decoder ( RequestCodeParams )
 jsonDecRequestCodeParams =
-   Json.Decode.succeed (\pemail -> {email = pemail}) |> custom (jsonDecEmail)
+   Json.Decode.succeed RequestCodeParams |> custom (jsonDecEmail)
 
 jsonEncRequestCodeParams : RequestCodeParams -> Value
 jsonEncRequestCodeParams  val =
@@ -65,7 +65,7 @@ type alias LoginChallenge  =
 
 jsonDecLoginChallenge : Json.Decode.Decoder ( LoginChallenge )
 jsonDecLoginChallenge =
-   Json.Decode.succeed (\pchallenge -> {challenge = pchallenge}) |> custom (Json.Decode.string)
+   Json.Decode.succeed LoginChallenge |> custom (Json.Decode.string)
 
 jsonEncLoginChallenge : LoginChallenge -> Value
 jsonEncLoginChallenge  val =
@@ -79,7 +79,7 @@ type alias VerifyParams  =
 
 jsonDecVerifyParams : Json.Decode.Decoder ( VerifyParams )
 jsonDecVerifyParams =
-   Json.Decode.succeed (\pchallenge pcode -> {challenge = pchallenge, code = pcode})
+   Json.Decode.succeed VerifyParams
    |> required "challenge" (Json.Decode.string)
    |> required "code" (Json.Decode.string)
 
@@ -120,7 +120,7 @@ type alias RegisterParams  =
 
 jsonDecRegisterParams : Json.Decode.Decoder ( RegisterParams )
 jsonDecRegisterParams =
-   Json.Decode.succeed (\pregistrationToken pnombre -> {registrationToken = pregistrationToken, nombre = pnombre})
+   Json.Decode.succeed RegisterParams
    |> required "registrationToken" (Json.Decode.string)
    |> required "nombre" (Json.Decode.string)
 
@@ -140,7 +140,7 @@ type alias UpdateMeParams  =
 
 jsonDecUpdateMeParams : Json.Decode.Decoder ( UpdateMeParams )
 jsonDecUpdateMeParams =
-   Json.Decode.succeed (\pnombre pdatosDeCobro -> {nombre = pnombre, datosDeCobro = pdatosDeCobro})
+   Json.Decode.succeed UpdateMeParams
    |> required "nombre" (Json.Decode.string)
    |> fnullable "datosDeCobro" (Json.Decode.string)
 
@@ -173,7 +173,7 @@ type alias User  =
 
 jsonDecUser : Json.Decode.Decoder ( User )
 jsonDecUser =
-   Json.Decode.succeed (\pid pemail pnombre pdatosDeCobro -> {id = pid, email = pemail, nombre = pnombre, datosDeCobro = pdatosDeCobro})
+   Json.Decode.succeed User
    |> required "id" (jsonDecULID)
    |> required "email" (jsonDecEmail)
    |> required "nombre" (Json.Decode.string)
@@ -197,7 +197,7 @@ type alias UpdateGrupoParams  =
 
 jsonDecUpdateGrupoParams : Json.Decode.Decoder ( UpdateGrupoParams )
 jsonDecUpdateGrupoParams =
-   Json.Decode.succeed (\pnombre pmonedaPorDefecto -> {nombre = pnombre, monedaPorDefecto = pmonedaPorDefecto})
+   Json.Decode.succeed UpdateGrupoParams
    |> required "nombre" (Json.Decode.string)
    |> required "monedaPorDefecto" (jsonDecMoneda)
 
@@ -216,7 +216,7 @@ type alias ReceiptImageRequest  =
 
 jsonDecReceiptImageRequest : Json.Decode.Decoder ( ReceiptImageRequest )
 jsonDecReceiptImageRequest =
-   Json.Decode.succeed (\pimageBase64 -> {imageBase64 = pimageBase64}) |> custom (Json.Decode.string)
+   Json.Decode.succeed ReceiptImageRequest |> custom (Json.Decode.string)
 
 jsonEncReceiptImageRequest : ReceiptImageRequest -> Value
 jsonEncReceiptImageRequest  val =
@@ -230,8 +230,8 @@ type ReceiptImageResponse  =
 jsonDecReceiptImageResponse : Json.Decode.Decoder ( ReceiptImageResponse )
 jsonDecReceiptImageResponse =
     let jsonDecDictReceiptImageResponse = Dict.fromList
-            [ ("ReceiptImageSuccess", Json.Decode.lazy (\_ -> Json.Decode.map ReceiptImageSuccess (   Json.Decode.succeed (\pitems -> {items = pitems})    |> required "items" (Json.Decode.list (jsonDecRepartijaItem)))))
-            , ("ReceiptImageError", Json.Decode.lazy (\_ -> Json.Decode.map ReceiptImageError (   Json.Decode.succeed (\perror -> {error = perror})    |> required "error" (Json.Decode.string))))
+            [ ("ReceiptImageSuccess", Json.Decode.lazy (\_ -> Json.Decode.map ReceiptImageSuccess (   Json.Decode.succeed (\pitems -> { items = pitems })    |> required "items" (Json.Decode.list (jsonDecRepartijaItem)))))
+            , ("ReceiptImageError", Json.Decode.lazy (\_ -> Json.Decode.map ReceiptImageError (   Json.Decode.succeed (\perror -> { error = perror })    |> required "error" (Json.Decode.string))))
             ]
     in  decodeSumObjectWithSingleField  "ReceiptImageResponse" jsonDecDictReceiptImageResponse
 
@@ -250,7 +250,7 @@ type alias ParticipanteAddParams  =
 
 jsonDecParticipanteAddParams : Json.Decode.Decoder ( ParticipanteAddParams )
 jsonDecParticipanteAddParams =
-   Json.Decode.succeed (\pname -> {name = pname}) |> custom (Json.Decode.string)
+   Json.Decode.succeed ParticipanteAddParams |> custom (Json.Decode.string)
 
 jsonEncParticipanteAddParams : ParticipanteAddParams -> Value
 jsonEncParticipanteAddParams  val =
@@ -264,7 +264,7 @@ type alias ParticipanteUpdateParams  =
 
 jsonDecParticipanteUpdateParams : Json.Decode.Decoder ( ParticipanteUpdateParams )
 jsonDecParticipanteUpdateParams =
-   Json.Decode.succeed (\pnombre pdatosDeCobro -> {nombre = pnombre, datosDeCobro = pdatosDeCobro})
+   Json.Decode.succeed ParticipanteUpdateParams
    |> required "nombre" (Json.Decode.string)
    |> fnullable "datosDeCobro" (Json.Decode.string)
 
@@ -419,7 +419,7 @@ type alias ResumenAbierto  =
 
 jsonDecResumenAbierto : Json.Decode.Decoder ( ResumenAbierto )
 jsonDecResumenAbierto =
-   Json.Decode.succeed (\pnetos pconsolidado pcantidadPagos pcantidadPagosInvalidos -> {netos = pnetos, consolidado = pconsolidado, cantidadPagos = pcantidadPagos, cantidadPagosInvalidos = pcantidadPagosInvalidos})
+   Json.Decode.succeed ResumenAbierto
    |> required "netos" (jsonDecPorMoneda (jsonDecNetos (jsonDecMonto)))
    |> required "consolidado" (jsonDecConsolidadoNetos)
    |> required "cantidadPagos" (Json.Decode.int)
@@ -479,7 +479,7 @@ type alias TasaDeCambio  =
 
 jsonDecTasaDeCambio : Json.Decode.Decoder ( TasaDeCambio )
 jsonDecTasaDeCambio =
-   Json.Decode.succeed (\pid punaMoneda potraMoneda punMonto potroMonto -> {id = pid, unaMoneda = punaMoneda, otraMoneda = potraMoneda, unMonto = punMonto, otroMonto = potroMonto})
+   Json.Decode.succeed TasaDeCambio
    |> required "id" (jsonDecULID)
    |> required "unaMoneda" (jsonDecMoneda)
    |> required "otraMoneda" (jsonDecMoneda)
@@ -507,7 +507,7 @@ type alias ConsolidadoNetos  =
 
 jsonDecConsolidadoNetos : Json.Decode.Decoder ( ConsolidadoNetos )
 jsonDecConsolidadoNetos =
-   Json.Decode.succeed (\pmoneda pnetos pmonedasConvertidas pmonedasSinTasa -> {moneda = pmoneda, netos = pnetos, monedasConvertidas = pmonedasConvertidas, monedasSinTasa = pmonedasSinTasa})
+   Json.Decode.succeed ConsolidadoNetos
    |> required "moneda" (jsonDecMoneda)
    |> required "netos" (jsonDecNetos (jsonDecMonto))
    |> required "monedasConvertidas" (Json.Decode.list (jsonDecMoneda))
@@ -559,7 +559,7 @@ type alias ResumenPago  =
 
 jsonDecResumenPago : Json.Decode.Decoder ( ResumenPago )
 jsonDecResumenPago =
-   Json.Decode.succeed (\presumen presumenPagadores presumenDeudores -> {resumen = presumen, resumenPagadores = presumenPagadores, resumenDeudores = presumenDeudores})
+   Json.Decode.succeed ResumenPago
    |> required "resumen" (jsonDecResumenNetos)
    |> required "resumenPagadores" (jsonDecResumenNetos)
    |> required "resumenDeudores" (jsonDecResumenNetos)
@@ -582,7 +582,7 @@ type alias ResumenNetos  =
 
 jsonDecResumenNetos : Json.Decode.Decoder ( ResumenNetos )
 jsonDecResumenNetos =
-   Json.Decode.succeed (\ptotal pnetos perrores -> {total = ptotal, netos = pnetos, errores = perrores})
+   Json.Decode.succeed ResumenNetos
    |> required "total" (jsonDecMonto)
    |> required "netos" (jsonDecNetos (jsonDecMonto))
    |> required "errores" (Json.Decode.list (jsonDecErrorResumen))
@@ -649,7 +649,7 @@ type alias ErrorResumen  =
 
 jsonDecErrorResumen : Json.Decode.Decoder ( ErrorResumen )
 jsonDecErrorResumen =
-   Json.Decode.succeed (\pobjeto ptipo -> {objeto = pobjeto, tipo = ptipo})
+   Json.Decode.succeed ErrorResumen
    |> required "objeto" (Json.Decode.list (Json.Decode.string))
    |> required "tipo" (jsonDecTipoErrorResumen)
 
@@ -674,7 +674,7 @@ type alias Grupo  =
 
 jsonDecGrupo : Json.Decode.Decoder ( Grupo )
 jsonDecGrupo =
-   Json.Decode.succeed (\pid pnombre pparticipantes pcongeladoAt pmonedaPorDefecto ptasasDeCambio pmonedasConPagos -> {id = pid, nombre = pnombre, participantes = pparticipantes, congeladoAt = pcongeladoAt, monedaPorDefecto = pmonedaPorDefecto, tasasDeCambio = ptasasDeCambio, monedasConPagos = pmonedasConPagos})
+   Json.Decode.succeed Grupo
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> required "participantes" (Json.Decode.list (jsonDecParticipante))
@@ -706,7 +706,7 @@ type alias GrupoParaUsuario  =
 
 jsonDecGrupoParaUsuario : Json.Decode.Decoder ( GrupoParaUsuario )
 jsonDecGrupoParaUsuario =
-   Json.Decode.succeed (\pid pnombre pmonedaPorDefecto pestado -> {id = pid, nombre = pnombre, monedaPorDefecto = pmonedaPorDefecto, estado = pestado})
+   Json.Decode.succeed GrupoParaUsuario
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> required "monedaPorDefecto" (jsonDecMoneda)
@@ -752,7 +752,7 @@ type alias AbiertoParaUsuario  =
 
 jsonDecAbiertoParaUsuario : Json.Decode.Decoder ( AbiertoParaUsuario )
 jsonDecAbiertoParaUsuario =
-   Json.Decode.succeed (\pneto pcantidadPagos pcantidadPagosInvalidos -> {neto = pneto, cantidadPagos = pcantidadPagos, cantidadPagosInvalidos = pcantidadPagosInvalidos})
+   Json.Decode.succeed AbiertoParaUsuario
    |> required "neto" (jsonDecPorMoneda (jsonDecMonto))
    |> required "cantidadPagos" (Json.Decode.int)
    |> required "cantidadPagosInvalidos" (Json.Decode.int)
@@ -774,7 +774,7 @@ type alias CongeladoParaUsuario  =
 
 jsonDecCongeladoParaUsuario : Json.Decode.Decoder ( CongeladoParaUsuario )
 jsonDecCongeladoParaUsuario =
-   Json.Decode.succeed (\paCobrar paPagar -> {aCobrar = paCobrar, aPagar = paPagar})
+   Json.Decode.succeed CongeladoParaUsuario
    |> required "aCobrar" (jsonDecPorMoneda (jsonDecMonto))
    |> required "aPagar" (jsonDecPorMoneda (jsonDecMonto))
 
@@ -796,7 +796,7 @@ type alias Participante  =
 
 jsonDecParticipante : Json.Decode.Decoder ( Participante )
 jsonDecParticipante =
-   Json.Decode.succeed (\pid pnombre puser pdatosDeCobro -> {id = pid, nombre = pnombre, user = puser, datosDeCobro = pdatosDeCobro})
+   Json.Decode.succeed Participante
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> fnullable "user" (jsonDecUser)
@@ -824,7 +824,7 @@ type alias Transferencia  =
 
 jsonDecTransferencia : Json.Decode.Decoder ( Transferencia )
 jsonDecTransferencia =
-   Json.Decode.succeed (\pid pfrom pto pmonto pmoneda psaldadaAt -> {id = pid, from = pfrom, to = pto, monto = pmonto, moneda = pmoneda, saldadaAt = psaldadaAt})
+   Json.Decode.succeed Transferencia
    |> required "id" (jsonDecULID)
    |> required "from" (jsonDecParticipanteId)
    |> required "to" (jsonDecParticipanteId)
@@ -854,7 +854,7 @@ type alias NuevaTransferenciaParams  =
 
 jsonDecNuevaTransferenciaParams : Json.Decode.Decoder ( NuevaTransferenciaParams )
 jsonDecNuevaTransferenciaParams =
-   Json.Decode.succeed (\pfrom pto pmonto pmoneda -> {from = pfrom, to = pto, monto = pmonto, moneda = pmoneda})
+   Json.Decode.succeed NuevaTransferenciaParams
    |> required "from" (jsonDecParticipanteId)
    |> required "to" (jsonDecParticipanteId)
    |> required "monto" (jsonDecMonto)
@@ -883,7 +883,7 @@ type alias Pago  =
 
 jsonDecPago : Json.Decode.Decoder ( Pago )
 jsonDecPago =
-   Json.Decode.succeed (\ppagoId pmonto pmoneda pnombre pfecha ppagadores pdeudores -> {pagoId = ppagoId, monto = pmonto, moneda = pmoneda, nombre = pnombre, fecha = pfecha, pagadores = ppagadores, deudores = pdeudores})
+   Json.Decode.succeed Pago
    |> required "pagoId" (jsonDecULID)
    |> required "monto" (jsonDecMonto)
    |> required "moneda" (jsonDecMoneda)
@@ -916,7 +916,7 @@ type alias ResumenGasto  =
 
 jsonDecResumenGasto : Json.Decode.Decoder ( ResumenGasto )
 jsonDecResumenGasto =
-   Json.Decode.succeed (\ppagado pconsumido perrores pparticipantesEnRepartija pnoConsumieronEnRepartija -> {pagado = ppagado, consumido = pconsumido, errores = perrores, participantesEnRepartija = pparticipantesEnRepartija, noConsumieronEnRepartija = pnoConsumieronEnRepartija})
+   Json.Decode.succeed ResumenGasto
    |> required "pagado" (jsonDecNetos (jsonDecMonto))
    |> required "consumido" (jsonDecNetos (jsonDecMonto))
    |> required "errores" (Json.Decode.list (jsonDecErrorResumen))
@@ -946,7 +946,7 @@ type alias ShallowPago  =
 
 jsonDecShallowPago : Json.Decode.Decoder ( ShallowPago )
 jsonDecShallowPago =
-   Json.Decode.succeed (\ppagoId pnombre pmonto pmoneda pfecha presumen -> {pagoId = ppagoId, nombre = pnombre, monto = pmonto, moneda = pmoneda, fecha = pfecha, resumen = presumen})
+   Json.Decode.succeed ShallowPago
    |> required "pagoId" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> required "monto" (jsonDecMonto)
@@ -975,7 +975,7 @@ type alias ResumenGastoForFrontend  =
 
 jsonDecResumenGastoForFrontend : Json.Decode.Decoder ( ResumenGastoForFrontend )
 jsonDecResumenGastoForFrontend =
-   Json.Decode.succeed (\perrores pparticipantesEnRepartija pnoConsumieronEnRepartija -> {errores = perrores, participantesEnRepartija = pparticipantesEnRepartija, noConsumieronEnRepartija = pnoConsumieronEnRepartija})
+   Json.Decode.succeed ResumenGastoForFrontend
    |> required "errores" (Json.Decode.list (jsonDecErrorResumen))
    |> fnullable "participantesEnRepartija" (Json.Decode.list (jsonDecParticipanteId))
    |> required "noConsumieronEnRepartija" (Json.Decode.list (jsonDecParticipanteId))
@@ -998,7 +998,7 @@ type alias PagadoYConsumido  =
 
 jsonDecPagadoYConsumido : Json.Decode.Decoder ( PagadoYConsumido )
 jsonDecPagadoYConsumido =
-   Json.Decode.succeed (\ppagoId ppagado pconsumido -> {pagoId = ppagoId, pagado = ppagado, consumido = pconsumido})
+   Json.Decode.succeed PagadoYConsumido
    |> required "pagoId" (jsonDecULID)
    |> required "pagado" (jsonDecMonto)
    |> required "consumido" (jsonDecMonto)
@@ -1066,7 +1066,7 @@ type alias Monto  =
 
 jsonDecMonto : Json.Decode.Decoder ( Monto )
 jsonDecMonto =
-   Json.Decode.succeed (\plugaresDespuesDeLaComa pvalor -> {lugaresDespuesDeLaComa = plugaresDespuesDeLaComa, valor = pvalor})
+   Json.Decode.succeed Monto
    |> required "lugaresDespuesDeLaComa" (Json.Decode.int)
    |> required "valor" (Json.Decode.int)
 
@@ -1086,7 +1086,7 @@ type alias Distribucion  =
 
 jsonDecDistribucion : Json.Decode.Decoder ( Distribucion )
 jsonDecDistribucion =
-   Json.Decode.succeed (\pid ptipo -> {id = pid, tipo = ptipo})
+   Json.Decode.succeed Distribucion
    |> required "id" (jsonDecULID)
    |> required "tipo" (jsonDecTipoDistribucion)
 
@@ -1127,7 +1127,7 @@ type alias DistribucionPartes  =
 
 jsonDecDistribucionPartes : Json.Decode.Decoder ( DistribucionPartes )
 jsonDecDistribucionPartes =
-   Json.Decode.succeed (\pid ppartes -> {id = pid, partes = ppartes})
+   Json.Decode.succeed DistribucionPartes
    |> required "id" (jsonDecULID)
    |> required "partes" (Json.Decode.list (jsonDecParte))
 
@@ -1169,7 +1169,7 @@ type alias Repartija  =
 
 jsonDecRepartija : Json.Decode.Decoder ( Repartija )
 jsonDecRepartija =
-   Json.Decode.succeed (\pid pnombre pextra pdistribucionDeSobras pitems pclaims pnoConsumieron -> {id = pid, nombre = pnombre, extra = pextra, distribucionDeSobras = pdistribucionDeSobras, items = pitems, claims = pclaims, noConsumieron = pnoConsumieron})
+   Json.Decode.succeed Repartija
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> required "extra" (jsonDecMonto)
@@ -1201,7 +1201,7 @@ type alias RepartijaItem  =
 
 jsonDecRepartijaItem : Json.Decode.Decoder ( RepartijaItem )
 jsonDecRepartijaItem =
-   Json.Decode.succeed (\pid pnombre pmonto pcantidad -> {id = pid, nombre = pnombre, monto = pmonto, cantidad = pcantidad})
+   Json.Decode.succeed RepartijaItem
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
    |> required "monto" (jsonDecMonto)
@@ -1227,7 +1227,7 @@ type alias RepartijaClaim  =
 
 jsonDecRepartijaClaim : Json.Decode.Decoder ( RepartijaClaim )
 jsonDecRepartijaClaim =
-   Json.Decode.succeed (\pid pparticipante pitemId pcantidad -> {id = pid, participante = pparticipante, itemId = pitemId, cantidad = pcantidad})
+   Json.Decode.succeed RepartijaClaim
    |> required "id" (jsonDecULID)
    |> required "participante" (jsonDecParticipanteId)
    |> required "itemId" (jsonDecULID)
@@ -1251,7 +1251,7 @@ type alias ShallowRepartija  =
 
 jsonDecShallowRepartija : Json.Decode.Decoder ( ShallowRepartija )
 jsonDecShallowRepartija =
-   Json.Decode.succeed (\pshallowId pshallowNombre -> {shallowId = pshallowId, shallowNombre = pshallowNombre})
+   Json.Decode.succeed ShallowRepartija
    |> required "shallowId" (jsonDecULID)
    |> required "shallowNombre" (Json.Decode.string)
 
@@ -1274,7 +1274,7 @@ type alias RepartijaForFrontend  =
 
 jsonDecRepartijaForFrontend : Json.Decode.Decoder ( RepartijaForFrontend )
 jsonDecRepartijaForFrontend =
-   Json.Decode.succeed (\prepartija ppagoId ppagoNombre ppagoMoneda pdetalle -> {repartija = prepartija, pagoId = ppagoId, pagoNombre = ppagoNombre, pagoMoneda = ppagoMoneda, detalle = pdetalle})
+   Json.Decode.succeed RepartijaForFrontend
    |> required "repartija" (jsonDecRepartija)
    |> required "pagoId" (jsonDecULID)
    |> required "pagoNombre" (Json.Decode.string)
@@ -1302,7 +1302,7 @@ type alias DetalleRepartija  =
 
 jsonDecDetalleRepartija : Json.Decode.Decoder ( DetalleRepartija )
 jsonDecDetalleRepartija =
-   Json.Decode.succeed (\pporItem ppropina psinReclamar ptotales -> {porItem = pporItem, propina = ppropina, sinReclamar = psinReclamar, totales = ptotales})
+   Json.Decode.succeed DetalleRepartija
    |> required "porItem" (Json.Decode.list (jsonDecDetalleDeItem))
    |> required "propina" (jsonDecNetos (jsonDecMonto))
    |> required "sinReclamar" (jsonDecDetalleSinReclamar)
@@ -1329,7 +1329,7 @@ type alias DetalleDeItem  =
 
 jsonDecDetalleDeItem : Json.Decode.Decoder ( DetalleDeItem )
 jsonDecDetalleDeItem =
-   Json.Decode.succeed (\pitem pconsumos pmontoSinReclamar pestado presolucion -> {item = pitem, consumos = pconsumos, montoSinReclamar = pmontoSinReclamar, estado = pestado, resolucion = presolucion})
+   Json.Decode.succeed DetalleDeItem
    |> required "item" (jsonDecRepartijaItem)
    |> required "consumos" (jsonDecNetos (jsonDecMonto))
    |> required "montoSinReclamar" (jsonDecMonto)
@@ -1426,7 +1426,7 @@ type alias DetalleSinReclamar  =
 
 jsonDecDetalleSinReclamar : Json.Decode.Decoder ( DetalleSinReclamar )
 jsonDecDetalleSinReclamar =
-   Json.Decode.succeed (\pcantidadDeItems pmontoTotal pporParticipante -> {cantidadDeItems = pcantidadDeItems, montoTotal = pmontoTotal, porParticipante = pporParticipante})
+   Json.Decode.succeed DetalleSinReclamar
    |> required "cantidadDeItems" (Json.Decode.int)
    |> required "montoTotal" (jsonDecMonto)
    |> required "porParticipante" (jsonDecNetos (jsonDecMonto))
@@ -1527,7 +1527,7 @@ type alias PedidoDePreviewDeAccion  =
 
 jsonDecPedidoDePreviewDeAccion : Json.Decode.Decoder ( PedidoDePreviewDeAccion )
 jsonDecPedidoDePreviewDeAccion =
-   Json.Decode.succeed (\prepartija paccion -> {repartija = prepartija, accion = paccion})
+   Json.Decode.succeed PedidoDePreviewDeAccion
    |> required "repartija" (jsonDecRepartija)
    |> required "accion" (jsonDecAccionDeRepartija)
 
@@ -1547,7 +1547,7 @@ type alias PreviewDeAccion  =
 
 jsonDecPreviewDeAccion : Json.Decode.Decoder ( PreviewDeAccion )
 jsonDecPreviewDeAccion =
-   Json.Decode.succeed (\prepartija pdetalle -> {repartija = prepartija, detalle = pdetalle})
+   Json.Decode.succeed PreviewDeAccion
    |> required "repartija" (jsonDecRepartija)
    |> required "detalle" (jsonDecDetalleRepartija)
 
