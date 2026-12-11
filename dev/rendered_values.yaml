@@ -2,7 +2,7 @@ services:
   backend:
     image:
       repository: ghcr.io/ludat/repartix
-      tag: 20261210-082740@sha256:1d63458d0b0b1ecff62b879e1665437aa39c997c130aa3d527c2f3fb0304aaea
+      tag: 20261211-014835@sha256:507a2b9a5def6a043a6dd317473dcd9c16e1aec3d05dd69b6625676b3163cfc2
       source:
         type: lexical
         pattern: '^\d{8}-\d{6}$'
