@@ -131,7 +131,9 @@ handleGetNombresDeGrupos grupoIds = do
   let pedidos = ordNub grupoIds
   when (length pedidos > maximoDeGruposPorPedido)
     $ throwJsonError err400
-    $ "No se pueden pedir más de " <> show maximoDeGruposPorPedido <> " grupos a la vez"
+    $ "No se pueden pedir más de "
+    <> show maximoDeGruposPorPedido
+    <> " grupos a la vez"
   grupos <- runBeamFastRead $ fetchNombresDeGrupos pedidos
   pure $ grupos & fmap (\(grupoId, nombre) -> GrupoConNombre{id = grupoId, nombre = nombre})
 
