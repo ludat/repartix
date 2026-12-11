@@ -72,6 +72,23 @@ spec = do
       grupos <- runDb $ fetchGruposForUser user.id
       grupos `shouldBe` []
 
+  describe "fetchNombresDeGrupos" $ do
+    it "returns the existing grupos, newest first, skipping unknown ids" $ \(RunDb runDb) -> do
+      let pausaParaQueLosUlidsNoEmpaten = threadDelay 2000
+      viejo <- runDb $ createGrupo "Viejo" "alguien"
+      pausaParaQueLosUlidsNoEmpaten
+      nuevo <- runDb $ createGrupo "Nuevo" "alguien"
+      _otro <- runDb $ createGrupo "No pedido" "alguien"
+
+      nombres <- runDb $ fetchNombresDeGrupos [viejo.id, nullUlid, nuevo.id]
+      nombres `shouldBe` [(nuevo.id, "Nuevo"), (viejo.id, "Viejo")]
+
+    it "returns nothing when asked for nothing" $ \(RunDb runDb) -> do
+      _grupo <- runDb $ createGrupo "Alguno" "alguien"
+
+      nombres <- runDb $ fetchNombresDeGrupos []
+      nombres `shouldBe` []
+
   describe "addParticipanteForUser" $ do
     it "adds a participante already claimed by the user" $ \(RunDb runDb) -> do
       user <- runDb $ createUser "nueva@example.com" "Nueva"

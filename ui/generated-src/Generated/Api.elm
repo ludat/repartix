@@ -723,6 +723,26 @@ jsonEncGrupoParaUsuario  val =
 
 
 
+type alias GrupoConNombre  =
+   { id: ULID
+   , nombre: String
+   }
+
+jsonDecGrupoConNombre : Json.Decode.Decoder ( GrupoConNombre )
+jsonDecGrupoConNombre =
+   Json.Decode.succeed GrupoConNombre
+   |> required "id" (jsonDecULID)
+   |> required "nombre" (Json.Decode.string)
+
+jsonEncGrupoConNombre : GrupoConNombre -> Value
+jsonEncGrupoConNombre  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("nombre", Json.Encode.string val.nombre)
+   ]
+
+
+
 type EstadoParaUsuario  =
     EnGrupoAbierto AbiertoParaUsuario
     | EnGrupoCongelado CongeladoParaUsuario
@@ -1660,6 +1680,38 @@ getGrupoById capture_id toMsg =
                 Http.emptyBody
             , expect =
                 Http.expectJson toMsg jsonDecGrupo
+            , timeout =
+                Nothing
+            , tracker =
+                Nothing
+            }
+
+getGruposNombres : (List ULID) -> (Result Http.Error  ((List GrupoConNombre))  -> msg) -> Cmd msg
+getGruposNombres query_id toMsg =
+    let
+        params =
+            List.filterMap identity
+            (List.concat
+                [ query_id
+                    |> List.map (Url.Builder.string "id[]"
+                                 >> Just)
+                ])
+    in
+        Http.request
+            { method =
+                "GET"
+            , headers =
+                []
+            , url =
+                Url.Builder.crossOrigin "/api"
+                    [ "grupos"
+                    , "nombres"
+                    ]
+                    params
+            , body =
+                Http.emptyBody
+            , expect =
+                Http.expectJson toMsg (Json.Decode.list (jsonDecGrupoConNombre))
             , timeout =
                 Nothing
             , tracker =

@@ -13,6 +13,7 @@ import Dict exposing (Dict)
 import Generated.Api exposing (ULID, User)
 import Models.PreferenciasDeGrupo exposing (PreferenciasDeGrupo)
 import Models.Store.Types exposing (Store)
+import Models.TusGrupos exposing (TusGrupos)
 import RemoteData exposing (WebData)
 import Time exposing (Posix, Zone)
 import Utils.Toasts.Types exposing (Toasts)
@@ -32,4 +33,5 @@ type alias Model =
     , lastReadChangelog : Maybe Date
     , repartijaIntroDismissed : Bool
     , origin : String
+    , tusGrupos : TusGrupos
     }

@@ -21,6 +21,7 @@ import Json.Encode
 import Models.Grupo
 import Models.PreferenciasDeGrupo as PreferenciasDeGrupo exposing (PreferenciasDeGrupo)
 import Models.Store as Store
+import Models.TusGrupos as TusGrupos
 import Process
 import RemoteData exposing (RemoteData(..))
 import Route exposing (Route)
@@ -142,6 +143,7 @@ init possiblyFlags _ =
                 |> Maybe.map (\ms -> Date.fromPosix timezone (Time.millisToPosix ms))
       , repartijaIntroDismissed = flags.repartijaIntroDismissed
       , origin = flags.origin
+      , tusGrupos = TusGrupos.notFetched
       }
     , Effect.batch
         [ refrescarSesion
@@ -342,6 +344,44 @@ update _ msg model =
             ( { model | now = datetime, today = Date.fromPosix model.timezone datetime }
             , Effect.none
             )
+
+        FetchTusGrupos ->
+            case TusGrupos.clave model.currentUser model.preferenciasDeGrupos of
+                Just clave ->
+                    if TusGrupos.shouldFetch clave model.tusGrupos then
+                        ( { model | tusGrupos = TusGrupos.fetching clave }
+                        , fetchTusGrupos clave
+                        )
+
+                    else
+                        ( model, Effect.none )
+
+                Nothing ->
+                    ( model, Effect.none )
+
+        GotTusGrupos clave grupos ->
+            ( { model | tusGrupos = TusGrupos.loaded clave grupos model.tusGrupos }
+            , Effect.none
+            )
+
+
+fetchTusGrupos : TusGrupos.Clave -> Effect Msg
+fetchTusGrupos clave =
+    let
+        alCargar =
+            RemoteData.fromResult >> GotTusGrupos clave
+    in
+    case ( clave.usuario, clave.gruposConParticipanteGuardado ) of
+        ( Just _, _ ) ->
+            Api.getMeGrupos (Result.map (List.map (\grupo -> Api.GrupoConNombre grupo.id grupo.nombre)) >> alCargar)
+                |> Effect.sendCmd
+
+        ( Nothing, [] ) ->
+            Effect.sendSharedMsg (GotTusGrupos clave (Success []))
+
+        ( Nothing, grupoIds ) ->
+            Api.getGruposNombres grupoIds alCargar
+                |> Effect.sendCmd
 
 
 {-| Pasa a ser quién sos en el grupo en este navegador. Lo elegido en la sesión

@@ -6,12 +6,13 @@ import Components.Toasts
 import Date exposing (Date)
 import Dict
 import Effect exposing (Effect, Location)
-import Generated.Api exposing (User)
+import Generated.Api exposing (GrupoConNombre, User)
 import Html exposing (Html, a, button, div, h5, hr, i, img, li, span, text, textarea, ul)
 import Html.Attributes as Attr exposing (class, classList, type_)
 import Html.Events exposing (onClick, onInput)
 import Layout exposing (Layout)
 import Models.Opinion as Opinion exposing (Opinion(..))
+import Models.TusGrupos as TusGrupos
 import RemoteData exposing (RemoteData(..), WebData)
 import Route exposing (Route)
 import Route.Path as Path
@@ -32,7 +33,7 @@ layout _ shared route =
     Layout.new
         { init = \() -> init
         , update = update shared.lastReadChangelog shared.today
-        , view = view (currentLocation route) shared.toasties shared.lastReadChangelog shared.today shared.currentUser
+        , view = view (currentLocation route) shared.toasties shared.lastReadChangelog shared.today shared.currentUser (TusGrupos.vigentes (TusGrupos.clave shared.currentUser shared.preferenciasDeGrupos) shared.tusGrupos)
         , subscriptions = subscriptions
         }
 
@@ -85,6 +86,7 @@ type Msg
     | FeedbackChanged String
     | SendFeedback
     | DoLogout
+    | OpenTusGrupos
 
 
 update : Maybe Date -> Date -> Msg -> Model -> ( Model, Effect Msg )
@@ -96,8 +98,16 @@ update lastReadChangelog now msg model =
             )
 
         ToggleNavBar ->
-            ( { model | navBarOpen = not model.navBarOpen }
-            , Effect.none
+            let
+                abierto =
+                    not model.navBarOpen
+            in
+            ( { model | navBarOpen = abierto }
+            , if abierto then
+                Effect.sendSharedMsg Shared.FetchTusGrupos
+
+              else
+                Effect.none
             )
 
         NavigateAndClose path ->
@@ -171,6 +181,11 @@ update lastReadChangelog now msg model =
             , Effect.sendSharedMsg Shared.Logout
             )
 
+        OpenTusGrupos ->
+            ( model
+            , Effect.sendSharedMsg Shared.FetchTusGrupos
+            )
+
 
 subscriptions : Model -> Sub Msg
 subscriptions _ =
@@ -187,9 +202,10 @@ view :
     -> Maybe Date
     -> Date
     -> WebData User
+    -> WebData (List GrupoConNombre)
     -> { toContentMsg : Msg -> contentMsg, content : View contentMsg, model : Model }
     -> View contentMsg
-view location toasts lastReadChangelog now currentUser { toContentMsg, model, content } =
+view location toasts lastReadChangelog now currentUser tusGrupos { toContentMsg, model, content } =
     let
         recentEntries =
             Changelog.recentChangelog lastReadChangelog now
@@ -205,9 +221,9 @@ view location toasts lastReadChangelog now currentUser { toContentMsg, model, co
             content.title
     , body =
         [ Html.map toContentMsg <|
-            viewNavbar location unread currentUser
+            viewNavbar location unread currentUser tusGrupos
         , Html.map toContentMsg <|
-            viewOffcanvas location model unread currentUser
+            viewOffcanvas location model unread currentUser tusGrupos
         , Html.map toContentMsg <|
             viewChangelogModal model recentEntries
         , Html.map toContentMsg <|
@@ -219,8 +235,8 @@ view location toasts lastReadChangelog now currentUser { toContentMsg, model, co
     }
 
 
-viewNavbar : Location -> Int -> WebData User -> Html Msg
-viewNavbar location unread currentUser =
+viewNavbar : Location -> Int -> WebData User -> WebData (List GrupoConNombre) -> Html Msg
+viewNavbar location unread currentUser tusGrupos =
     Bs.navbar [ Attr.id "navbar" ]
         [ button
             [ type_ "button"
@@ -233,7 +249,8 @@ viewNavbar location unread currentUser =
         , Bs.navbarBrand [ Attr.href "#", class "py-0" ]
             [ img [ Attr.src "/logo.svg", Attr.alt "Repartix", Attr.height 28 ] [] ]
         , div [ class "ms-auto d-flex align-items-center gap-2" ]
-            [ if unread > 0 then
+            [ viewTusGrupos location currentUser tusGrupos
+            , if unread > 0 then
                 button
                     [ type_ "button"
                     , class "btn btn-link text-reset position-relative p-1"
@@ -252,6 +269,77 @@ viewNavbar location unread currentUser =
             , viewUserIcon location currentUser
             ]
         ]
+
+
+viewTusGrupos : Location -> WebData User -> WebData (List GrupoConNombre) -> Html Msg
+viewTusGrupos location currentUser tusGrupos =
+    if RemoteData.isLoading currentUser then
+        text ""
+
+    else
+        div [ class "dropdown d-none d-sm-block" ]
+            [ button
+                [ type_ "button"
+                , class "btn btn-link text-reset text-decoration-none p-1 d-flex align-items-center gap-1"
+                , Attr.attribute "data-bs-toggle" "dropdown"
+                , Attr.attribute "aria-expanded" "false"
+                , Attr.attribute "aria-label" "Tus grupos"
+                , Telemetry.click "navbar.tus_grupos"
+                , onClick OpenTusGrupos
+                ]
+                [ i [ class "bi bi-people fs-5" ] []
+                , span [] [ text "Tus grupos" ]
+                , i [ class "bi bi-chevron-down small" ] []
+                ]
+            , ul [ Attr.id "navbar-tus-grupos", class "dropdown-menu dropdown-menu-end", Attr.style "min-width" "16rem", Attr.style "max-width" "20rem" ] <|
+                viewTusGruposItems tusGrupos
+                    ++ viewTusGruposPie location currentUser
+            ]
+
+
+viewTusGruposItems : WebData (List GrupoConNombre) -> List (Html Msg)
+viewTusGruposItems tusGrupos =
+    case tusGrupos of
+        Success [] ->
+            [ li [] [ span [ class "dropdown-item-text text-body-secondary small" ] [ text "Todavía no estás en ningún grupo." ] ] ]
+
+        Success grupos ->
+            List.map
+                (\grupo ->
+                    li []
+                        [ a
+                            [ class "dropdown-item text-truncate"
+                            , Path.href (Path.Grupos_Id_ { id = grupo.id })
+                            , Telemetry.click "navbar.abrir_grupo"
+                            ]
+                            [ text grupo.nombre ]
+                        ]
+                )
+                grupos
+
+        Failure _ ->
+            [ li [] [ span [ class "dropdown-item-text text-danger small" ] [ text "No pudimos cargar tus grupos." ] ] ]
+
+        _ ->
+            [ li [] [ span [ class "dropdown-item-text" ] [ Bs.spinner [] ] ] ]
+
+
+viewTusGruposPie : Location -> WebData User -> List (Html Msg)
+viewTusGruposPie location currentUser =
+    case currentUser of
+        Success _ ->
+            []
+
+        _ ->
+            [ li [] [ hr [ class "dropdown-divider" ] [] ]
+            , li []
+                [ span [ class "dropdown-item-text small text-body-secondary" ]
+                    [ text "Los recordamos solo en este navegador. "
+                    , a [ Attr.href "#", Telemetry.click "navbar.tus_grupos_login", onClick (GoToLoginAndClose location) ] [ text "Iniciá sesión" ]
+                    , text " para tenerlos en todos tus dispositivos."
+                    ]
+                ]
+            ]
 
 
 viewUserIcon : Location -> WebData User -> Html Msg
@@ -309,8 +397,8 @@ viewUserMenu user =
 {-| The global app menu shown in the offcanvas, identical on every page. Items
 that don't have a page/feature yet render as non-functional placeholders.
 -}
-viewOffcanvas : Location -> Model -> Int -> WebData User -> Html Msg
-viewOffcanvas location model unread currentUser =
+viewOffcanvas : Location -> Model -> Int -> WebData User -> WebData (List GrupoConNombre) -> Html Msg
+viewOffcanvas location model unread currentUser tusGrupos =
     let
         menuLink : String -> Msg -> List (Html Msg) -> Html Msg
         menuLink track msg children =
@@ -387,6 +475,7 @@ viewOffcanvas location model unread currentUser =
                 , div [ class "nav nav-pills flex-column border-top pt-2 mt-2" ]
                     [ menuLink "menu.new_grupo" (NavigateAndClose Path.Home_) [ text "Crear nuevo Grupo" ]
                     ]
+                , viewTusGruposEnMenu currentUser tusGrupos
                 , div [ class "nav nav-pills flex-column border-top pt-2 mt-2" ] <|
                     case currentUser of
                         Success user ->
@@ -405,6 +494,46 @@ viewOffcanvas location model unread currentUser =
                 ]
             ]
         ]
+
+
+viewTusGruposEnMenu : WebData User -> WebData (List GrupoConNombre) -> Html Msg
+viewTusGruposEnMenu currentUser tusGrupos =
+    if RemoteData.isLoading currentUser then
+        text ""
+
+    else
+        div [ Attr.id "menu-tus-grupos", class "nav nav-pills flex-column border-top pt-2 mt-2" ] <|
+            span [ class "nav-link disabled small text-uppercase" ] [ text "Tus grupos" ]
+                :: (case tusGrupos of
+                        Success [] ->
+                            [ span [ class "nav-link disabled small" ] [ text "Todavía no estás en ningún grupo." ] ]
+
+                        Success grupos ->
+                            List.map
+                                (\grupo ->
+                                    a
+                                        [ class "nav-link text-truncate"
+                                        , Attr.href "#"
+                                        , Telemetry.click "menu.abrir_grupo"
+                                        , onClick (NavigateAndClose (Path.Grupos_Id_ { id = grupo.id }))
+                                        ]
+                                        [ text grupo.nombre ]
+                                )
+                                grupos
+
+                        Failure _ ->
+                            [ span [ class "nav-link text-danger small" ] [ text "No pudimos cargar tus grupos." ] ]
+
+                        _ ->
+                            [ span [ class "nav-link" ] [ Bs.spinner [] ] ]
+                   )
+                ++ (case currentUser of
+                        Success _ ->
+                            []
+
+                        _ ->
+                            [ span [ class "nav-link disabled small" ] [ text "Los recordamos solo en este navegador." ] ]
+                   )
 
 
 viewFeedbackModal : Model -> Html Msg

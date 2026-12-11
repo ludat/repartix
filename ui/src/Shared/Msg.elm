@@ -8,10 +8,12 @@ own file, so they can be imported by `Effect.elm`
 
 -}
 
-import Generated.Api exposing (ClaimParticipanteResult, Participante, ULID, User)
+import Generated.Api exposing (ClaimParticipanteResult, GrupoConNombre, Participante, ULID, User)
 import Http
 import Models.PreferenciasDeGrupo exposing (CambioDePreferencia)
 import Models.Store.Types exposing (StoreMsg)
+import Models.TusGrupos exposing (Clave)
+import RemoteData exposing (WebData)
 import Route.Path as Route
 import Time exposing (Posix)
 import Utils.Toasts.Types exposing (Toast, ToastMsg)
@@ -37,3 +39,5 @@ type Msg
     | MarkChangelogRead
     | DismissRepartijaIntro
     | Tick Posix
+    | FetchTusGrupos
+    | GotTusGrupos Clave (WebData (List GrupoConNombre))

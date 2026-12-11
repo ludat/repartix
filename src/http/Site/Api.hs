@@ -31,6 +31,8 @@ data Api routes
       routes :- AuthProtect User :> "me" :> "grupos" :> ReqBody '[JSON] CreateGrupoAsUserParams :> Post '[JSON] Grupo
   , _routeGrupoGet ::
       routes :- "grupo" :> Capture "id" ULID :> Get '[JSON] Grupo
+  , _routeGruposNombresGet ::
+      routes :- "grupos" :> "nombres" :> QueryParams "id" ULID :> Get '[JSON] [GrupoConNombre]
   , _routeGrupoGetNetos ::
       routes :- "grupo" :> Capture "id" ULID :> "resumen" :> Get '[JSON] ResumenGrupo
   , _routeGrupoUpdate ::
@@ -211,6 +213,12 @@ data UpdateMeParams = UpdateMeParams
   }
   deriving (Show, Eq, Generic)
 
+data GrupoConNombre = GrupoConNombre
+  { id :: ULID
+  , nombre :: Text
+  }
+  deriving (Show, Eq, Generic)
+
 data CreateGrupoParams = CreateGrupoParams
   { grupoName :: Text
   , grupoParticipante :: Text
@@ -324,6 +332,7 @@ Elm.deriveBoth Elm.defaultOptions ''VerifyParams
 Elm.deriveBoth Elm.defaultOptions ''VerifyResult
 Elm.deriveBoth Elm.defaultOptions ''RegisterParams
 Elm.deriveBoth Elm.defaultOptions ''UpdateMeParams
+Elm.deriveBoth Elm.defaultOptions ''GrupoConNombre
 Elm.deriveBoth Elm.defaultOptions ''CreateGrupoParams
 Elm.deriveBoth Elm.defaultOptions ''CreateGrupoAsUserParams
 Elm.deriveBoth Elm.defaultOptions ''UpdateGrupoParams

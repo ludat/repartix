@@ -80,6 +80,7 @@ serverT =
         , _routeMeUpdate = handleUpdateMe
         , _routeMeGrupoPost = handleCreateGrupoAsUser
         , _routeMeGruposGet = handleGetMisGrupos
+        , _routeGruposNombresGet = handleGetNombresDeGrupos
         , _routeParticipanteClaim = handleClaimParticipante
         , _routeParticipanteAddMe = handleAddMeAsParticipante
         , _routeParticipanteUnclaim = handleUnclaimParticipante

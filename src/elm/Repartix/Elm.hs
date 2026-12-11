@@ -100,6 +100,7 @@ generateElmFiles = do
     , DefineElm (Proxy :: Proxy ErrorResumen)
     , DefineElm (Proxy :: Proxy Grupo)
     , DefineElm (Proxy :: Proxy GrupoParaUsuario)
+    , DefineElm (Proxy :: Proxy GrupoConNombre)
     , DefineElm (Proxy :: Proxy EstadoParaUsuario)
     , DefineElm (Proxy :: Proxy AbiertoParaUsuario)
     , DefineElm (Proxy :: Proxy CongeladoParaUsuario)

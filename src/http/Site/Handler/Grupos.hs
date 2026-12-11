@@ -8,6 +8,7 @@ module Site.Handler.Grupos (
   handleDeleteParticipante,
   handleFreezeGrupo,
   handleGetMisGrupos,
+  handleGetNombresDeGrupos,
   handleGetNetos,
   handleGuardarTasasDeCambio,
   handleShowGrupo,
@@ -37,6 +38,7 @@ import Repartix.Persistence (
   editarParticipante,
   fetchGrupo,
   fetchGruposForUser,
+  fetchNombresDeGrupos,
   fetchTransferencias,
   guardarTasasDeCambio,
   netosDeGrupo,
@@ -123,6 +125,18 @@ throwParticipanteError = \case
 handleGetMisGrupos :: User -> AppHandler [GrupoParaUsuario]
 handleGetMisGrupos user = do
   runBeamFastRead $ fetchGruposForUser user.id
+
+handleGetNombresDeGrupos :: [ULID] -> AppHandler [GrupoConNombre]
+handleGetNombresDeGrupos grupoIds = do
+  let pedidos = ordNub grupoIds
+  when (length pedidos > maximoDeGruposPorPedido)
+    $ throwJsonError err400
+    $ "No se pueden pedir más de " <> show maximoDeGruposPorPedido <> " grupos a la vez"
+  grupos <- runBeamFastRead $ fetchNombresDeGrupos pedidos
+  pure $ grupos & fmap (\(grupoId, nombre) -> GrupoConNombre{id = grupoId, nombre = nombre})
+
+maximoDeGruposPorPedido :: Int
+maximoDeGruposPorPedido = 100
 
 handleClaimParticipante :: User -> ULID -> ULID -> AppHandler ClaimParticipanteResult
 handleClaimParticipante user grupoId participanteId = do

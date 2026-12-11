@@ -45,6 +45,7 @@ module Repartix.Persistence (
   deleteShallowParticipante,
   fetchGrupo,
   fetchGruposForUser,
+  fetchNombresDeGrupos,
   fetchMonedasConPagos,
   fetchUserById,
   fetchUserByEmail,
@@ -413,6 +414,14 @@ fetchGruposForUser userId = do
                            }
               }
       )
+
+fetchNombresDeGrupos :: [ULID] -> Pg [(ULID, Text)]
+fetchNombresDeGrupos [] = pure []
+fetchNombresDeGrupos grupoIds = do
+  runSelectReturningList $ select $ do
+    grupo <- orderBy_ (desc_ . (.id)) (all_ db.grupos)
+    guard_ (grupo.id `in_` fmap val_ grupoIds)
+    pure (grupo.id, grupo.nombre)
 
 fetchPago :: ULID -> ULID -> Pg M.Pago
 fetchPago grupoId pagoId = do
