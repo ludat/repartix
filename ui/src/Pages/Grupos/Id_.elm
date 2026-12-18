@@ -40,7 +40,7 @@ page : Shared.Model -> Route { id : String } -> Page Model Msg
 page shared route =
     Page.new
         { init = \() -> init route shared
-        , update = update
+        , update = update (Shared.participantePropio shared route.params.id)
         , subscriptions = subscriptions
         , view = view shared.store shared.timezone shared.now (Shared.currentParticipante shared route.params.id)
         }
@@ -96,8 +96,8 @@ type Msg
     | AbrirPopup PagoDetalleModal.Ruta
 
 
-update : Msg -> Model -> ( Model, Effect Msg )
-update msg model =
+update : Maybe ULID -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio msg model =
     case msg of
         AbrirPopup ruta ->
             ( model, Effect.replaceRoute ruta )
@@ -120,7 +120,7 @@ update msg model =
         SaldarTransferencia transferenciaId ->
             ( { model | confirmando = Nothing }
             , Effect.sendCmd <|
-                Api.postGrupoByIdTransferenciasByTransferenciaIdSaldar
+                Api.postGrupoByIdTransferenciasByTransferenciaIdSaldar participantePropio
                     model.grupoId
                     transferenciaId
                     (TransferenciaResponse "Se registró la transferencia")
@@ -262,7 +262,7 @@ viewLeftColumn store zone userId model grupo =
         Failure _ ->
             Bs.alert Bs.AlertDanger [] [ text "Error cargando los datos del grupo." ]
 
-        Success Api.GrupoCongelado ->
+        Success Api.ResumenDeGrupoCongelado ->
             case store |> Store.getTransferencias model.grupoId of
                 Success transferencias ->
                     viewGrupoCongelado zone userId grupo (delCongelamientoActual grupo transferencias)
@@ -273,7 +273,7 @@ viewLeftColumn store zone userId model grupo =
                 _ ->
                     div [ class "text-muted" ] [ text "Cargando..." ]
 
-        Success (Api.GrupoAbierto resumen) ->
+        Success (Api.ResumenDeGrupoAbierto resumen) ->
             if resumen.cantidadPagos == 0 then
                 Bs.alert Bs.AlertInfo
                     []

@@ -20,11 +20,10 @@ import Repartix.Persistence (
   fetchPago,
   fetchShallowPagos,
   savePago,
-  updatePago,
   withGrupoDescongelado,
  )
 import Site.Api
-import Site.Handler.Utils (runBeamFastRead, runBeamWrite, throwGrupoNoEditable)
+import Site.Handler.Utils (actorDe, runBeamFastRead, runBeamWrite, throwGrupoNoEditable)
 import Site.Types
 
 -- | El listado de gastos es la lectura más pesada de la app y no decide nada
@@ -41,9 +40,9 @@ handlePagoGet :: ULID -> ULID -> AppHandler Pago
 handlePagoGet grupoId pagoId = do
   runBeamFastRead (fetchPago grupoId pagoId)
 
-handlePagoPost :: ULID -> Pago -> AppHandler Pago
-handlePagoPost grupoId pago = do
-  runBeamWrite (withGrupoDescongelado grupoId $ savePago grupoId pago)
+handlePagoPost :: Maybe User -> Maybe ULID -> ULID -> Pago -> AppHandler Pago
+handlePagoPost sesion declarado grupoId pago = do
+  runBeamWrite (withGrupoDescongelado grupoId $ savePago (actorDe sesion declarado) grupoId pago)
     `orElse` throwGrupoNoEditable
 
 handlePagoResumenPost :: Pago -> AppHandler ResumenPago
@@ -55,13 +54,13 @@ handlePagoResumenPost pago = do
       , resumenDeudores = getResumen pago.monto pago.deudores
       }
 
-handleDeletePago :: ULID -> ULID -> AppHandler ULID
-handleDeletePago grupoId pagoId = do
-  runBeamWrite (withGrupoDescongelado grupoId $ deletePago pagoId)
+handleDeletePago :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler ULID
+handleDeletePago sesion declarado grupoId pagoId = do
+  runBeamWrite (withGrupoDescongelado grupoId $ deletePago (actorDe sesion declarado) grupoId pagoId)
     `orElse` throwGrupoNoEditable
   pure pagoId
 
-handlePagoUpdate :: ULID -> ULID -> Pago -> AppHandler Pago
-handlePagoUpdate grupoId pagoId pago = do
-  runBeamWrite (withGrupoDescongelado grupoId $ updatePago grupoId pagoId pago)
+handlePagoUpdate :: Maybe User -> Maybe ULID -> ULID -> ULID -> Pago -> AppHandler Pago
+handlePagoUpdate sesion declarado grupoId pagoId Pago{monto, moneda, nombre, fecha, pagadores, deudores} = do
+  runBeamWrite (withGrupoDescongelado grupoId $ savePago (actorDe sesion declarado) grupoId Pago{pagoId, monto, moneda, nombre, fecha, pagadores, deudores})
     `orElse` throwGrupoNoEditable

@@ -1,7 +1,6 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE StrictData #-}
-{-# LANGUAGE TypeApplications #-}
 {-# LANGUAGE TypeFamilies #-}
 {-# LANGUAGE UndecidableInstances #-}
 {-# LANGUAGE NoFieldSelectors #-}
@@ -19,6 +18,7 @@ import Database.Beam.Postgres.Syntax
 
 import Preludat
 import Repartix qualified as M
+import Repartix.Evento (TipoEvento)
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado)
 import Repartix.ULID (ULID)
 
@@ -42,6 +42,8 @@ data RepartixDb f = RepartixDb
   , repartija_no_consumieron :: f (TableEntity RepartijaNoConsumioT)
   , transferencias :: f (TableEntity TransferenciaT)
   , tasas_de_cambio :: f (TableEntity TasaDeCambioT)
+  , eventos_grupo :: f (TableEntity EventoGrupoT)
+  , eventos_vistos :: f (TableEntity EventoVistoT)
   }
   deriving (Generic, Database be)
 
@@ -53,9 +55,6 @@ data GrupoT f = Grupo
   , nombre :: Columnar f Text
   , moneda_por_defecto :: Columnar f M.Moneda
   , congelado_at :: Columnar f (Maybe UTCTime)
-  -- ^ Cuándo se congeló el grupo, o NULL si está descongelado. La fecha
-  -- también distingue las transferencias hechas durante este congelamiento de
-  -- las que arrastra de los anteriores.
   }
   deriving (Generic, Beamable)
 
@@ -561,3 +560,39 @@ instance FromBackendRow Postgres M.Email where
   fromBackendRow = M.mkEmail <$> fromBackendRow
 
 instance HasSqlEqualityCheck Postgres M.Email
+
+data EventoGrupoT f = EventoGrupo
+  { id :: Columnar f ULID
+  , grupo :: PrimaryKey GrupoT f
+  , tipo :: Columnar f Text
+  , entidad_id :: Columnar (Nullable f) ULID
+  , actor_user_id :: Columnar (Nullable f) ULID
+  , actor_participante_id :: Columnar (Nullable f) ULID
+  , payload :: Columnar f (PgJSONB TipoEvento)
+  , ocurrido_at :: Columnar f UTCTime
+  }
+  deriving (Generic, Beamable)
+
+type EventoGrupo = EventoGrupoT Identity
+
+deriving instance Show EventoGrupo
+
+deriving instance Eq EventoGrupo
+
+instance Table EventoGrupoT where
+  data PrimaryKey EventoGrupoT f = EventoGrupoId (Columnar f ULID) deriving (Generic, Beamable)
+  primaryKey = EventoGrupoId . (.id)
+
+data EventoVistoT f = EventoVisto
+  { participante :: PrimaryKey ParticipanteT f
+  , ultimo_evento_id :: Columnar f ULID
+  }
+  deriving (Generic, Beamable)
+
+type EventoVisto = EventoVistoT Identity
+
+deriving instance Show EventoVisto
+
+instance Table EventoVistoT where
+  data PrimaryKey EventoVistoT f = EventoVistoId (PrimaryKey ParticipanteT f) deriving (Generic, Beamable)
+  primaryKey = EventoVistoId . (.participante)

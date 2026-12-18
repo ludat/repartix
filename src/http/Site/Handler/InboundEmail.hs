@@ -45,6 +45,7 @@ import Servant
 
 import Preludat
 import Repartix
+import Repartix.Evento (Actor (..))
 import Repartix.Persistence (fetchGrupo, fetchGruposForUser, fetchUserByEmail, savePago)
 import Repartix.Receipts (
   EmailPagoContext (..),
@@ -254,7 +255,9 @@ processPago payload fromEmail = do
   -- invalid for the user to fix) than reject the whole message over an
   -- unrecognised person, currency or date. 7. Persist it.
   today <- liftIO $ utctDay <$> getCurrentTime
-  saved <- lift $ runBeamWrite $ savePago grupo.id (resolvePago grupo today parsed)
+  let reclamado = find (\p -> fmap (.id) p.user == Just user.id) grupo.participantes
+      actor = Actor{userId = Just user.id, participante = fmap (.id) reclamado}
+  saved <- lift $ runBeamWrite $ savePago actor grupo.id (resolvePago grupo today parsed)
   pure (grupo, saved)
 
 -- | Email the sender an outcome, threading onto the original subject when there

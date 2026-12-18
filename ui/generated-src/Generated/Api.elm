@@ -390,22 +390,22 @@ jsonEncDeleteParticipanteResult  val =
 
 
 type ResumenGrupo  =
-    GrupoAbierto ResumenAbierto
-    | GrupoCongelado 
+    ResumenDeGrupoAbierto ResumenAbierto
+    | ResumenDeGrupoCongelado 
 
 jsonDecResumenGrupo : Json.Decode.Decoder ( ResumenGrupo )
 jsonDecResumenGrupo =
     let jsonDecDictResumenGrupo = Dict.fromList
-            [ ("GrupoAbierto", Json.Decode.lazy (\_ -> Json.Decode.map GrupoAbierto (jsonDecResumenAbierto)))
-            , ("GrupoCongelado", Json.Decode.lazy (\_ -> Json.Decode.succeed GrupoCongelado))
+            [ ("ResumenDeGrupoAbierto", Json.Decode.lazy (\_ -> Json.Decode.map ResumenDeGrupoAbierto (jsonDecResumenAbierto)))
+            , ("ResumenDeGrupoCongelado", Json.Decode.lazy (\_ -> Json.Decode.succeed ResumenDeGrupoCongelado))
             ]
     in  decodeSumObjectWithSingleField  "ResumenGrupo" jsonDecDictResumenGrupo
 
 jsonEncResumenGrupo : ResumenGrupo -> Value
 jsonEncResumenGrupo  val =
     let keyval v = case v of
-                    GrupoAbierto v1 -> ("GrupoAbierto", encodeValue (jsonEncResumenAbierto v1))
-                    GrupoCongelado  -> ("GrupoCongelado", encodeValue (Json.Encode.list identity []))
+                    ResumenDeGrupoAbierto v1 -> ("ResumenDeGrupoAbierto", encodeValue (jsonEncResumenAbierto v1))
+                    ResumenDeGrupoCongelado  -> ("ResumenDeGrupoCongelado", encodeValue (Json.Encode.list identity []))
     in encodeSumObjectWithSingleField keyval val
 
 
@@ -702,6 +702,7 @@ type alias GrupoParaUsuario  =
    , nombre: String
    , monedaPorDefecto: Moneda
    , estado: EstadoParaUsuario
+   , novedades: Int
    }
 
 jsonDecGrupoParaUsuario : Json.Decode.Decoder ( GrupoParaUsuario )
@@ -711,6 +712,7 @@ jsonDecGrupoParaUsuario =
    |> required "nombre" (Json.Decode.string)
    |> required "monedaPorDefecto" (jsonDecMoneda)
    |> required "estado" (jsonDecEstadoParaUsuario)
+   |> required "novedades" (Json.Decode.int)
 
 jsonEncGrupoParaUsuario : GrupoParaUsuario -> Value
 jsonEncGrupoParaUsuario  val =
@@ -719,6 +721,7 @@ jsonEncGrupoParaUsuario  val =
    , ("nombre", Json.Encode.string val.nombre)
    , ("monedaPorDefecto", jsonEncMoneda val.monedaPorDefecto)
    , ("estado", jsonEncEstadoParaUsuario val.estado)
+   , ("novedades", Json.Encode.int val.novedades)
    ]
 
 
@@ -922,6 +925,661 @@ jsonEncPago  val =
    , ("fecha", jsonEncDay val.fecha)
    , ("pagadores", jsonEncDistribucion val.pagadores)
    , ("deudores", jsonEncDistribucion val.deudores)
+   ]
+
+
+
+type alias Cambio a =
+   { antes: a
+   , despues: a
+   }
+
+jsonDecCambio : Json.Decode.Decoder a -> Json.Decode.Decoder ( Cambio a )
+jsonDecCambio localDecoder_a =
+   Json.Decode.succeed Cambio
+   |> required "antes" (localDecoder_a)
+   |> required "despues" (localDecoder_a)
+
+jsonEncCambio : (a -> Value) -> Cambio a -> Value
+jsonEncCambio localEncoder_a val =
+   Json.Encode.object
+   [ ("antes", localEncoder_a val.antes)
+   , ("despues", localEncoder_a val.despues)
+   ]
+
+
+
+type alias RefParticipante  =
+   { id: ULID
+   , nombre: String
+   }
+
+jsonDecRefParticipante : Json.Decode.Decoder ( RefParticipante )
+jsonDecRefParticipante =
+   Json.Decode.succeed RefParticipante
+   |> required "id" (jsonDecULID)
+   |> required "nombre" (Json.Decode.string)
+
+jsonEncRefParticipante : RefParticipante -> Value
+jsonEncRefParticipante  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("nombre", Json.Encode.string val.nombre)
+   ]
+
+
+
+type alias RefPago  =
+   { id: ULID
+   , nombre: String
+   }
+
+jsonDecRefPago : Json.Decode.Decoder ( RefPago )
+jsonDecRefPago =
+   Json.Decode.succeed RefPago
+   |> required "id" (jsonDecULID)
+   |> required "nombre" (Json.Decode.string)
+
+jsonEncRefPago : RefPago -> Value
+jsonEncRefPago  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("nombre", Json.Encode.string val.nombre)
+   ]
+
+
+
+type alias RefItem  =
+   { id: ULID
+   , nombre: String
+   }
+
+jsonDecRefItem : Json.Decode.Decoder ( RefItem )
+jsonDecRefItem =
+   Json.Decode.succeed RefItem
+   |> required "id" (jsonDecULID)
+   |> required "nombre" (Json.Decode.string)
+
+jsonEncRefItem : RefItem -> Value
+jsonEncRefItem  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("nombre", Json.Encode.string val.nombre)
+   ]
+
+
+
+type alias Actor  =
+   { userId: (Maybe ULID)
+   , participante: (Maybe ULID)
+   }
+
+jsonDecActor : Json.Decode.Decoder ( Actor )
+jsonDecActor =
+   Json.Decode.succeed Actor
+   |> fnullable "userId" (jsonDecULID)
+   |> fnullable "participante" (jsonDecULID)
+
+jsonEncActor : Actor -> Value
+jsonEncActor  val =
+   Json.Encode.object
+   [ ("userId", (maybeEncode (jsonEncULID)) val.userId)
+   , ("participante", (maybeEncode (jsonEncULID)) val.participante)
+   ]
+
+
+
+type alias DatosDeGrupo  =
+   { nombre: String
+   , monedaPorDefecto: Moneda
+   , participantes: (List AltaDeParticipante)
+   }
+
+jsonDecDatosDeGrupo : Json.Decode.Decoder ( DatosDeGrupo )
+jsonDecDatosDeGrupo =
+   Json.Decode.succeed DatosDeGrupo
+   |> required "nombre" (Json.Decode.string)
+   |> required "monedaPorDefecto" (jsonDecMoneda)
+   |> required "participantes" (Json.Decode.list (jsonDecAltaDeParticipante))
+
+jsonEncDatosDeGrupo : DatosDeGrupo -> Value
+jsonEncDatosDeGrupo  val =
+   Json.Encode.object
+   [ ("nombre", Json.Encode.string val.nombre)
+   , ("monedaPorDefecto", jsonEncMoneda val.monedaPorDefecto)
+   , ("participantes", (Json.Encode.list jsonEncAltaDeParticipante) val.participantes)
+   ]
+
+
+
+type alias EdicionDeGrupo  =
+   { nombre: (Maybe (Cambio String))
+   , monedaPorDefecto: (Maybe (Cambio Moneda))
+   }
+
+jsonDecEdicionDeGrupo : Json.Decode.Decoder ( EdicionDeGrupo )
+jsonDecEdicionDeGrupo =
+   Json.Decode.succeed EdicionDeGrupo
+   |> fnullable "nombre" (jsonDecCambio (Json.Decode.string))
+   |> fnullable "monedaPorDefecto" (jsonDecCambio (jsonDecMoneda))
+
+jsonEncEdicionDeGrupo : EdicionDeGrupo -> Value
+jsonEncEdicionDeGrupo  val =
+   Json.Encode.object
+   [ ("nombre", (maybeEncode ((jsonEncCambio (Json.Encode.string)))) val.nombre)
+   , ("monedaPorDefecto", (maybeEncode ((jsonEncCambio (jsonEncMoneda)))) val.monedaPorDefecto)
+   ]
+
+
+
+type alias EdicionDeParticipante  =
+   { participante: RefParticipante
+   , nombre: (Maybe (Cambio String))
+   , cambiaronDatosDeCobro: Bool
+   }
+
+jsonDecEdicionDeParticipante : Json.Decode.Decoder ( EdicionDeParticipante )
+jsonDecEdicionDeParticipante =
+   Json.Decode.succeed EdicionDeParticipante
+   |> required "participante" (jsonDecRefParticipante)
+   |> fnullable "nombre" (jsonDecCambio (Json.Decode.string))
+   |> required "cambiaronDatosDeCobro" (Json.Decode.bool)
+
+jsonEncEdicionDeParticipante : EdicionDeParticipante -> Value
+jsonEncEdicionDeParticipante  val =
+   Json.Encode.object
+   [ ("participante", jsonEncRefParticipante val.participante)
+   , ("nombre", (maybeEncode ((jsonEncCambio (Json.Encode.string)))) val.nombre)
+   , ("cambiaronDatosDeCobro", Json.Encode.bool val.cambiaronDatosDeCobro)
+   ]
+
+
+
+type alias AltaDeParticipante  =
+   { participante: RefParticipante
+   , userId: (Maybe ULID)
+   }
+
+jsonDecAltaDeParticipante : Json.Decode.Decoder ( AltaDeParticipante )
+jsonDecAltaDeParticipante =
+   Json.Decode.succeed AltaDeParticipante
+   |> required "participante" (jsonDecRefParticipante)
+   |> fnullable "userId" (jsonDecULID)
+
+jsonEncAltaDeParticipante : AltaDeParticipante -> Value
+jsonEncAltaDeParticipante  val =
+   Json.Encode.object
+   [ ("participante", jsonEncRefParticipante val.participante)
+   , ("userId", (maybeEncode (jsonEncULID)) val.userId)
+   ]
+
+
+
+type alias ReclamoDeParticipante  =
+   { participante: RefParticipante
+   , userId: ULID
+   }
+
+jsonDecReclamoDeParticipante : Json.Decode.Decoder ( ReclamoDeParticipante )
+jsonDecReclamoDeParticipante =
+   Json.Decode.succeed ReclamoDeParticipante
+   |> required "participante" (jsonDecRefParticipante)
+   |> required "userId" (jsonDecULID)
+
+jsonEncReclamoDeParticipante : ReclamoDeParticipante -> Value
+jsonEncReclamoDeParticipante  val =
+   Json.Encode.object
+   [ ("participante", jsonEncRefParticipante val.participante)
+   , ("userId", jsonEncULID val.userId)
+   ]
+
+
+
+type alias RepartoDeParticipante  =
+   { participante: ULID
+   , pagado: Monto
+   , consumido: Monto
+   }
+
+jsonDecRepartoDeParticipante : Json.Decode.Decoder ( RepartoDeParticipante )
+jsonDecRepartoDeParticipante =
+   Json.Decode.succeed RepartoDeParticipante
+   |> required "participante" (jsonDecULID)
+   |> required "pagado" (jsonDecMonto)
+   |> required "consumido" (jsonDecMonto)
+
+jsonEncRepartoDeParticipante : RepartoDeParticipante -> Value
+jsonEncRepartoDeParticipante  val =
+   Json.Encode.object
+   [ ("participante", jsonEncULID val.participante)
+   , ("pagado", jsonEncMonto val.pagado)
+   , ("consumido", jsonEncMonto val.consumido)
+   ]
+
+
+
+type alias DatosDePago  =
+   { id: ULID
+   , nombre: String
+   , monto: Monto
+   , moneda: Moneda
+   , fecha: Day
+   , reparto: (List RepartoDeParticipante)
+   }
+
+jsonDecDatosDePago : Json.Decode.Decoder ( DatosDePago )
+jsonDecDatosDePago =
+   Json.Decode.succeed DatosDePago
+   |> required "id" (jsonDecULID)
+   |> required "nombre" (Json.Decode.string)
+   |> required "monto" (jsonDecMonto)
+   |> required "moneda" (jsonDecMoneda)
+   |> required "fecha" (jsonDecDay)
+   |> required "reparto" (Json.Decode.list (jsonDecRepartoDeParticipante))
+
+jsonEncDatosDePago : DatosDePago -> Value
+jsonEncDatosDePago  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("nombre", Json.Encode.string val.nombre)
+   , ("monto", jsonEncMonto val.monto)
+   , ("moneda", jsonEncMoneda val.moneda)
+   , ("fecha", jsonEncDay val.fecha)
+   , ("reparto", (Json.Encode.list jsonEncRepartoDeParticipante) val.reparto)
+   ]
+
+
+
+type alias CambioDeReparto  =
+   { participante: ULID
+   , pagado: (Maybe (Cambio Monto))
+   , consumido: (Maybe (Cambio Monto))
+   }
+
+jsonDecCambioDeReparto : Json.Decode.Decoder ( CambioDeReparto )
+jsonDecCambioDeReparto =
+   Json.Decode.succeed CambioDeReparto
+   |> required "participante" (jsonDecULID)
+   |> fnullable "pagado" (jsonDecCambio (jsonDecMonto))
+   |> fnullable "consumido" (jsonDecCambio (jsonDecMonto))
+
+jsonEncCambioDeReparto : CambioDeReparto -> Value
+jsonEncCambioDeReparto  val =
+   Json.Encode.object
+   [ ("participante", jsonEncULID val.participante)
+   , ("pagado", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.pagado)
+   , ("consumido", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.consumido)
+   ]
+
+
+
+type alias EdicionDePago  =
+   { pago: RefPago
+   , nombre: (Maybe (Cambio String))
+   , monto: (Maybe (Cambio Monto))
+   , moneda: (Maybe (Cambio Moneda))
+   , fecha: (Maybe (Cambio Day))
+   , reparto: (List CambioDeReparto)
+   , participantes: (List ULID)
+   }
+
+jsonDecEdicionDePago : Json.Decode.Decoder ( EdicionDePago )
+jsonDecEdicionDePago =
+   Json.Decode.succeed EdicionDePago
+   |> required "pago" (jsonDecRefPago)
+   |> fnullable "nombre" (jsonDecCambio (Json.Decode.string))
+   |> fnullable "monto" (jsonDecCambio (jsonDecMonto))
+   |> fnullable "moneda" (jsonDecCambio (jsonDecMoneda))
+   |> fnullable "fecha" (jsonDecCambio (jsonDecDay))
+   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+   |> required "participantes" (Json.Decode.list (jsonDecULID))
+
+jsonEncEdicionDePago : EdicionDePago -> Value
+jsonEncEdicionDePago  val =
+   Json.Encode.object
+   [ ("pago", jsonEncRefPago val.pago)
+   , ("nombre", (maybeEncode ((jsonEncCambio (Json.Encode.string)))) val.nombre)
+   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.monto)
+   , ("moneda", (maybeEncode ((jsonEncCambio (jsonEncMoneda)))) val.moneda)
+   , ("fecha", (maybeEncode ((jsonEncCambio (jsonEncDay)))) val.fecha)
+   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   , ("participantes", (Json.Encode.list jsonEncULID) val.participantes)
+   ]
+
+
+
+type alias ReclamoDeItem  =
+   { pago: RefPago
+   , item: RefItem
+   , participante: ULID
+   , cantidad: (Maybe Int)
+   , reparto: (List CambioDeReparto)
+   }
+
+jsonDecReclamoDeItem : Json.Decode.Decoder ( ReclamoDeItem )
+jsonDecReclamoDeItem =
+   Json.Decode.succeed ReclamoDeItem
+   |> required "pago" (jsonDecRefPago)
+   |> required "item" (jsonDecRefItem)
+   |> required "participante" (jsonDecULID)
+   |> fnullable "cantidad" (Json.Decode.int)
+   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+
+jsonEncReclamoDeItem : ReclamoDeItem -> Value
+jsonEncReclamoDeItem  val =
+   Json.Encode.object
+   [ ("pago", jsonEncRefPago val.pago)
+   , ("item", jsonEncRefItem val.item)
+   , ("participante", jsonEncULID val.participante)
+   , ("cantidad", (maybeEncode (Json.Encode.int)) val.cantidad)
+   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   ]
+
+
+
+type alias ReclamoDeNoConsumio  =
+   { pago: RefPago
+   , participante: ULID
+   , reparto: (List CambioDeReparto)
+   }
+
+jsonDecReclamoDeNoConsumio : Json.Decode.Decoder ( ReclamoDeNoConsumio )
+jsonDecReclamoDeNoConsumio =
+   Json.Decode.succeed ReclamoDeNoConsumio
+   |> required "pago" (jsonDecRefPago)
+   |> required "participante" (jsonDecULID)
+   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+
+jsonEncReclamoDeNoConsumio : ReclamoDeNoConsumio -> Value
+jsonEncReclamoDeNoConsumio  val =
+   Json.Encode.object
+   [ ("pago", jsonEncRefPago val.pago)
+   , ("participante", jsonEncULID val.participante)
+   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   ]
+
+
+
+type AccionEnRepartija  =
+    UnidadesAgregadas RefItem Int
+    | UnidadesQuitadas RefItem Int
+    | UnidadesSeparadas RefItem Int RefItem
+    | RepartidoProporcionalmente RefItem
+    | ItemAgregado RefItem Monto Int
+    | ItemsUnidos RefItem RefItem String
+
+jsonDecAccionEnRepartija : Json.Decode.Decoder ( AccionEnRepartija )
+jsonDecAccionEnRepartija =
+    let jsonDecDictAccionEnRepartija = Dict.fromList
+            [ ("UnidadesAgregadas", Json.Decode.lazy (\_ -> Json.Decode.map2 UnidadesAgregadas (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (Json.Decode.int))))
+            , ("UnidadesQuitadas", Json.Decode.lazy (\_ -> Json.Decode.map2 UnidadesQuitadas (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (Json.Decode.int))))
+            , ("UnidadesSeparadas", Json.Decode.lazy (\_ -> Json.Decode.map3 UnidadesSeparadas (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (Json.Decode.int)) (Json.Decode.index 2 (jsonDecRefItem))))
+            , ("RepartidoProporcionalmente", Json.Decode.lazy (\_ -> Json.Decode.map RepartidoProporcionalmente (jsonDecRefItem)))
+            , ("ItemAgregado", Json.Decode.lazy (\_ -> Json.Decode.map3 ItemAgregado (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (jsonDecMonto)) (Json.Decode.index 2 (Json.Decode.int))))
+            , ("ItemsUnidos", Json.Decode.lazy (\_ -> Json.Decode.map3 ItemsUnidos (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (jsonDecRefItem)) (Json.Decode.index 2 (Json.Decode.string))))
+            ]
+    in  decodeSumObjectWithSingleField  "AccionEnRepartija" jsonDecDictAccionEnRepartija
+
+jsonEncAccionEnRepartija : AccionEnRepartija -> Value
+jsonEncAccionEnRepartija  val =
+    let keyval v = case v of
+                    UnidadesAgregadas v1 v2 -> ("UnidadesAgregadas", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, Json.Encode.int v2]))
+                    UnidadesQuitadas v1 v2 -> ("UnidadesQuitadas", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, Json.Encode.int v2]))
+                    UnidadesSeparadas v1 v2 v3 -> ("UnidadesSeparadas", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, Json.Encode.int v2, jsonEncRefItem v3]))
+                    RepartidoProporcionalmente v1 -> ("RepartidoProporcionalmente", encodeValue (jsonEncRefItem v1))
+                    ItemAgregado v1 v2 v3 -> ("ItemAgregado", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, jsonEncMonto v2, Json.Encode.int v3]))
+                    ItemsUnidos v1 v2 v3 -> ("ItemsUnidos", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, jsonEncRefItem v2, Json.Encode.string v3]))
+    in encodeSumObjectWithSingleField keyval val
+
+
+
+type alias EdicionDeRepartija  =
+   { pago: RefPago
+   , accion: AccionEnRepartija
+   , reparto: (List CambioDeReparto)
+   }
+
+jsonDecEdicionDeRepartija : Json.Decode.Decoder ( EdicionDeRepartija )
+jsonDecEdicionDeRepartija =
+   Json.Decode.succeed EdicionDeRepartija
+   |> required "pago" (jsonDecRefPago)
+   |> required "accion" (jsonDecAccionEnRepartija)
+   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+
+jsonEncEdicionDeRepartija : EdicionDeRepartija -> Value
+jsonEncEdicionDeRepartija  val =
+   Json.Encode.object
+   [ ("pago", jsonEncRefPago val.pago)
+   , ("accion", jsonEncAccionEnRepartija val.accion)
+   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   ]
+
+
+
+type alias CambioDeTasas  =
+   { moneda: Moneda
+   , tasas: (List TasaDeCambio)
+   }
+
+jsonDecCambioDeTasas : Json.Decode.Decoder ( CambioDeTasas )
+jsonDecCambioDeTasas =
+   Json.Decode.succeed CambioDeTasas
+   |> required "moneda" (jsonDecMoneda)
+   |> required "tasas" (Json.Decode.list (jsonDecTasaDeCambio))
+
+jsonEncCambioDeTasas : CambioDeTasas -> Value
+jsonEncCambioDeTasas  val =
+   Json.Encode.object
+   [ ("moneda", jsonEncMoneda val.moneda)
+   , ("tasas", (Json.Encode.list jsonEncTasaDeCambio) val.tasas)
+   ]
+
+
+
+type alias DatosDeTransferencia  =
+   { id: ULID
+   , from: ULID
+   , to: ULID
+   , monto: Monto
+   , moneda: Moneda
+   }
+
+jsonDecDatosDeTransferencia : Json.Decode.Decoder ( DatosDeTransferencia )
+jsonDecDatosDeTransferencia =
+   Json.Decode.succeed DatosDeTransferencia
+   |> required "id" (jsonDecULID)
+   |> required "from" (jsonDecULID)
+   |> required "to" (jsonDecULID)
+   |> required "monto" (jsonDecMonto)
+   |> required "moneda" (jsonDecMoneda)
+
+jsonEncDatosDeTransferencia : DatosDeTransferencia -> Value
+jsonEncDatosDeTransferencia  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("from", jsonEncULID val.from)
+   , ("to", jsonEncULID val.to)
+   , ("monto", jsonEncMonto val.monto)
+   , ("moneda", jsonEncMoneda val.moneda)
+   ]
+
+
+
+type alias EdicionDeTransferencia  =
+   { transferencia: DatosDeTransferencia
+   , from: (Maybe (Cambio ULID))
+   , to: (Maybe (Cambio ULID))
+   , monto: (Maybe (Cambio Monto))
+   , moneda: (Maybe (Cambio Moneda))
+   }
+
+jsonDecEdicionDeTransferencia : Json.Decode.Decoder ( EdicionDeTransferencia )
+jsonDecEdicionDeTransferencia =
+   Json.Decode.succeed EdicionDeTransferencia
+   |> required "transferencia" (jsonDecDatosDeTransferencia)
+   |> fnullable "from" (jsonDecCambio (jsonDecULID))
+   |> fnullable "to" (jsonDecCambio (jsonDecULID))
+   |> fnullable "monto" (jsonDecCambio (jsonDecMonto))
+   |> fnullable "moneda" (jsonDecCambio (jsonDecMoneda))
+
+jsonEncEdicionDeTransferencia : EdicionDeTransferencia -> Value
+jsonEncEdicionDeTransferencia  val =
+   Json.Encode.object
+   [ ("transferencia", jsonEncDatosDeTransferencia val.transferencia)
+   , ("from", (maybeEncode ((jsonEncCambio (jsonEncULID)))) val.from)
+   , ("to", (maybeEncode ((jsonEncCambio (jsonEncULID)))) val.to)
+   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.monto)
+   , ("moneda", (maybeEncode ((jsonEncCambio (jsonEncMoneda)))) val.moneda)
+   ]
+
+
+
+type TipoEvento  =
+    GrupoCreado DatosDeGrupo
+    | GrupoEditado EdicionDeGrupo
+    | GrupoCongelado 
+    | GrupoDescongelado 
+    | ParticipanteAgregado AltaDeParticipante
+    | ParticipanteEditado EdicionDeParticipante
+    | ParticipanteBorrado RefParticipante
+    | ParticipanteReclamado ReclamoDeParticipante
+    | ParticipanteLiberado ReclamoDeParticipante
+    | PagoCreado DatosDePago
+    | PagoEditado EdicionDePago
+    | PagoBorrado DatosDePago
+    | ItemReclamado ReclamoDeItem
+    | ReclamoDeItemQuitado ReclamoDeItem
+    | NoConsumioMarcado ReclamoDeNoConsumio
+    | NoConsumioDesmarcado ReclamoDeNoConsumio
+    | RepartijaEditada EdicionDeRepartija
+    | TasasDeCambioActualizadas CambioDeTasas
+    | TransferenciaCreada DatosDeTransferencia
+    | TransferenciaEditada EdicionDeTransferencia
+    | TransferenciaSaldada DatosDeTransferencia
+    | TransferenciaDesaldada DatosDeTransferencia
+    | TransferenciaBorrada DatosDeTransferencia
+
+jsonDecTipoEvento : Json.Decode.Decoder ( TipoEvento )
+jsonDecTipoEvento =
+    let jsonDecDictTipoEvento = Dict.fromList
+            [ ("GrupoCreado", Json.Decode.lazy (\_ -> Json.Decode.map GrupoCreado (jsonDecDatosDeGrupo)))
+            , ("GrupoEditado", Json.Decode.lazy (\_ -> Json.Decode.map GrupoEditado (jsonDecEdicionDeGrupo)))
+            , ("GrupoCongelado", Json.Decode.lazy (\_ -> Json.Decode.succeed GrupoCongelado))
+            , ("GrupoDescongelado", Json.Decode.lazy (\_ -> Json.Decode.succeed GrupoDescongelado))
+            , ("ParticipanteAgregado", Json.Decode.lazy (\_ -> Json.Decode.map ParticipanteAgregado (jsonDecAltaDeParticipante)))
+            , ("ParticipanteEditado", Json.Decode.lazy (\_ -> Json.Decode.map ParticipanteEditado (jsonDecEdicionDeParticipante)))
+            , ("ParticipanteBorrado", Json.Decode.lazy (\_ -> Json.Decode.map ParticipanteBorrado (jsonDecRefParticipante)))
+            , ("ParticipanteReclamado", Json.Decode.lazy (\_ -> Json.Decode.map ParticipanteReclamado (jsonDecReclamoDeParticipante)))
+            , ("ParticipanteLiberado", Json.Decode.lazy (\_ -> Json.Decode.map ParticipanteLiberado (jsonDecReclamoDeParticipante)))
+            , ("PagoCreado", Json.Decode.lazy (\_ -> Json.Decode.map PagoCreado (jsonDecDatosDePago)))
+            , ("PagoEditado", Json.Decode.lazy (\_ -> Json.Decode.map PagoEditado (jsonDecEdicionDePago)))
+            , ("PagoBorrado", Json.Decode.lazy (\_ -> Json.Decode.map PagoBorrado (jsonDecDatosDePago)))
+            , ("ItemReclamado", Json.Decode.lazy (\_ -> Json.Decode.map ItemReclamado (jsonDecReclamoDeItem)))
+            , ("ReclamoDeItemQuitado", Json.Decode.lazy (\_ -> Json.Decode.map ReclamoDeItemQuitado (jsonDecReclamoDeItem)))
+            , ("NoConsumioMarcado", Json.Decode.lazy (\_ -> Json.Decode.map NoConsumioMarcado (jsonDecReclamoDeNoConsumio)))
+            , ("NoConsumioDesmarcado", Json.Decode.lazy (\_ -> Json.Decode.map NoConsumioDesmarcado (jsonDecReclamoDeNoConsumio)))
+            , ("RepartijaEditada", Json.Decode.lazy (\_ -> Json.Decode.map RepartijaEditada (jsonDecEdicionDeRepartija)))
+            , ("TasasDeCambioActualizadas", Json.Decode.lazy (\_ -> Json.Decode.map TasasDeCambioActualizadas (jsonDecCambioDeTasas)))
+            , ("TransferenciaCreada", Json.Decode.lazy (\_ -> Json.Decode.map TransferenciaCreada (jsonDecDatosDeTransferencia)))
+            , ("TransferenciaEditada", Json.Decode.lazy (\_ -> Json.Decode.map TransferenciaEditada (jsonDecEdicionDeTransferencia)))
+            , ("TransferenciaSaldada", Json.Decode.lazy (\_ -> Json.Decode.map TransferenciaSaldada (jsonDecDatosDeTransferencia)))
+            , ("TransferenciaDesaldada", Json.Decode.lazy (\_ -> Json.Decode.map TransferenciaDesaldada (jsonDecDatosDeTransferencia)))
+            , ("TransferenciaBorrada", Json.Decode.lazy (\_ -> Json.Decode.map TransferenciaBorrada (jsonDecDatosDeTransferencia)))
+            ]
+    in  decodeSumObjectWithSingleField  "TipoEvento" jsonDecDictTipoEvento
+
+jsonEncTipoEvento : TipoEvento -> Value
+jsonEncTipoEvento  val =
+    let keyval v = case v of
+                    GrupoCreado v1 -> ("GrupoCreado", encodeValue (jsonEncDatosDeGrupo v1))
+                    GrupoEditado v1 -> ("GrupoEditado", encodeValue (jsonEncEdicionDeGrupo v1))
+                    GrupoCongelado  -> ("GrupoCongelado", encodeValue (Json.Encode.list identity []))
+                    GrupoDescongelado  -> ("GrupoDescongelado", encodeValue (Json.Encode.list identity []))
+                    ParticipanteAgregado v1 -> ("ParticipanteAgregado", encodeValue (jsonEncAltaDeParticipante v1))
+                    ParticipanteEditado v1 -> ("ParticipanteEditado", encodeValue (jsonEncEdicionDeParticipante v1))
+                    ParticipanteBorrado v1 -> ("ParticipanteBorrado", encodeValue (jsonEncRefParticipante v1))
+                    ParticipanteReclamado v1 -> ("ParticipanteReclamado", encodeValue (jsonEncReclamoDeParticipante v1))
+                    ParticipanteLiberado v1 -> ("ParticipanteLiberado", encodeValue (jsonEncReclamoDeParticipante v1))
+                    PagoCreado v1 -> ("PagoCreado", encodeValue (jsonEncDatosDePago v1))
+                    PagoEditado v1 -> ("PagoEditado", encodeValue (jsonEncEdicionDePago v1))
+                    PagoBorrado v1 -> ("PagoBorrado", encodeValue (jsonEncDatosDePago v1))
+                    ItemReclamado v1 -> ("ItemReclamado", encodeValue (jsonEncReclamoDeItem v1))
+                    ReclamoDeItemQuitado v1 -> ("ReclamoDeItemQuitado", encodeValue (jsonEncReclamoDeItem v1))
+                    NoConsumioMarcado v1 -> ("NoConsumioMarcado", encodeValue (jsonEncReclamoDeNoConsumio v1))
+                    NoConsumioDesmarcado v1 -> ("NoConsumioDesmarcado", encodeValue (jsonEncReclamoDeNoConsumio v1))
+                    RepartijaEditada v1 -> ("RepartijaEditada", encodeValue (jsonEncEdicionDeRepartija v1))
+                    TasasDeCambioActualizadas v1 -> ("TasasDeCambioActualizadas", encodeValue (jsonEncCambioDeTasas v1))
+                    TransferenciaCreada v1 -> ("TransferenciaCreada", encodeValue (jsonEncDatosDeTransferencia v1))
+                    TransferenciaEditada v1 -> ("TransferenciaEditada", encodeValue (jsonEncEdicionDeTransferencia v1))
+                    TransferenciaSaldada v1 -> ("TransferenciaSaldada", encodeValue (jsonEncDatosDeTransferencia v1))
+                    TransferenciaDesaldada v1 -> ("TransferenciaDesaldada", encodeValue (jsonEncDatosDeTransferencia v1))
+                    TransferenciaBorrada v1 -> ("TransferenciaBorrada", encodeValue (jsonEncDatosDeTransferencia v1))
+    in encodeSumObjectWithSingleField keyval val
+
+
+
+type alias EventoGuardado  =
+   { id: ULID
+   , actor: Actor
+   , evento: TipoEvento
+   , ocurridoAt: Posix
+   }
+
+jsonDecEventoGuardado : Json.Decode.Decoder ( EventoGuardado )
+jsonDecEventoGuardado =
+   Json.Decode.succeed EventoGuardado
+   |> required "id" (jsonDecULID)
+   |> required "actor" (jsonDecActor)
+   |> required "evento" (jsonDecTipoEvento)
+   |> required "ocurridoAt" (jsonDecPosix)
+
+jsonEncEventoGuardado : EventoGuardado -> Value
+jsonEncEventoGuardado  val =
+   Json.Encode.object
+   [ ("id", jsonEncULID val.id)
+   , ("actor", jsonEncActor val.actor)
+   , ("evento", jsonEncTipoEvento val.evento)
+   , ("ocurridoAt", jsonEncPosix val.ocurridoAt)
+   ]
+
+
+
+type alias PaginaDeEventos  =
+   { eventos: (List EventoGuardado)
+   , siguiente: (Maybe ULID)
+   }
+
+jsonDecPaginaDeEventos : Json.Decode.Decoder ( PaginaDeEventos )
+jsonDecPaginaDeEventos =
+   Json.Decode.succeed PaginaDeEventos
+   |> required "eventos" (Json.Decode.list (jsonDecEventoGuardado))
+   |> fnullable "siguiente" (jsonDecULID)
+
+jsonEncPaginaDeEventos : PaginaDeEventos -> Value
+jsonEncPaginaDeEventos  val =
+   Json.Encode.object
+   [ ("eventos", (Json.Encode.list jsonEncEventoGuardado) val.eventos)
+   , ("siguiente", (maybeEncode (jsonEncULID)) val.siguiente)
+   ]
+
+
+
+type alias Novedades  =
+   { cantidad: Int
+   , ultimoVisto: (Maybe ULID)
+   }
+
+jsonDecNovedades : Json.Decode.Decoder ( Novedades )
+jsonDecNovedades =
+   Json.Decode.succeed Novedades
+   |> required "cantidad" (Json.Decode.int)
+   |> fnullable "ultimoVisto" (jsonDecULID)
+
+jsonEncNovedades : Novedades -> Value
+jsonEncNovedades  val =
+   Json.Encode.object
+   [ ("cantidad", Json.Encode.int val.cantidad)
+   , ("ultimoVisto", (maybeEncode (jsonEncULID)) val.ultimoVisto)
    ]
 
 
@@ -1748,8 +2406,72 @@ getGrupoByIdResumen capture_id toMsg =
                 Nothing
             }
 
-putGrupoById : ULID -> UpdateGrupoParams -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
-putGrupoById capture_id body toMsg =
+getGrupoByIdEventos : ULID -> (Maybe ULID) -> (Result Http.Error  (PaginaDeEventos)  -> msg) -> Cmd msg
+getGrupoByIdEventos capture_id query_antesDe toMsg =
+    let
+        params =
+            List.filterMap identity
+            (List.concat
+                [ [ query_antesDe
+                    |> Maybe.map (Url.Builder.string "antesDe") ]
+                ])
+    in
+        Http.request
+            { method =
+                "GET"
+            , headers =
+                []
+            , url =
+                Url.Builder.crossOrigin "/api"
+                    [ "grupo"
+                    , (capture_id)
+                    , "eventos"
+                    ]
+                    params
+            , body =
+                Http.emptyBody
+            , expect =
+                Http.expectJson toMsg jsonDecPaginaDeEventos
+            , timeout =
+                Nothing
+            , tracker =
+                Nothing
+            }
+
+getGrupoByIdParticipantesByParticipanteIdNovedades : ULID -> ULID -> (Result Http.Error  (Novedades)  -> msg) -> Cmd msg
+getGrupoByIdParticipantesByParticipanteIdNovedades capture_id capture_participanteId toMsg =
+    let
+        params =
+            List.filterMap identity
+            (List.concat
+                [])
+    in
+        Http.request
+            { method =
+                "GET"
+            , headers =
+                []
+            , url =
+                Url.Builder.crossOrigin "/api"
+                    [ "grupo"
+                    , (capture_id)
+                    , "participantes"
+                    , (capture_participanteId)
+                    , "novedades"
+                    ]
+                    params
+            , body =
+                Http.emptyBody
+            , expect =
+                Http.expectJson toMsg jsonDecNovedades
+            , timeout =
+                Nothing
+            , tracker =
+                Nothing
+            }
+
+putGrupoByIdParticipantesByParticipanteIdVisto : ULID -> ULID -> ULID -> (Result Http.Error  (Novedades)  -> msg) -> Cmd msg
+putGrupoByIdParticipantesByParticipanteIdVisto capture_id capture_participanteId body toMsg =
     let
         params =
             List.filterMap identity
@@ -1761,6 +2483,40 @@ putGrupoById capture_id body toMsg =
                 "PUT"
             , headers =
                 []
+            , url =
+                Url.Builder.crossOrigin "/api"
+                    [ "grupo"
+                    , (capture_id)
+                    , "participantes"
+                    , (capture_participanteId)
+                    , "visto"
+                    ]
+                    params
+            , body =
+                Http.jsonBody (jsonEncULID body)
+            , expect =
+                Http.expectJson toMsg jsonDecNovedades
+            , timeout =
+                Nothing
+            , tracker =
+                Nothing
+            }
+
+putGrupoById : (Maybe ULID) -> ULID -> UpdateGrupoParams -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
+putGrupoById header_X_Participante capture_id body toMsg =
+    let
+        params =
+            List.filterMap identity
+            (List.concat
+                [])
+    in
+        Http.request
+            { method =
+                "PUT"
+            , headers =
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -1777,8 +2533,8 @@ putGrupoById capture_id body toMsg =
                 Nothing
             }
 
-postGrupoByIdParticipantes : ULID -> ParticipanteAddParams -> (Result Http.Error  (Participante)  -> msg) -> Cmd msg
-postGrupoByIdParticipantes capture_id body toMsg =
+postGrupoByIdParticipantes : (Maybe ULID) -> ULID -> ParticipanteAddParams -> (Result Http.Error  (Participante)  -> msg) -> Cmd msg
+postGrupoByIdParticipantes header_X_Participante capture_id body toMsg =
     let
         params =
             List.filterMap identity
@@ -1789,7 +2545,9 @@ postGrupoByIdParticipantes capture_id body toMsg =
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -1807,8 +2565,8 @@ postGrupoByIdParticipantes capture_id body toMsg =
                 Nothing
             }
 
-putGrupoByIdParticipantesByParticipanteId : ULID -> ULID -> ParticipanteUpdateParams -> (Result Http.Error  (Participante)  -> msg) -> Cmd msg
-putGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId body toMsg =
+putGrupoByIdParticipantesByParticipanteId : (Maybe ULID) -> ULID -> ULID -> ParticipanteUpdateParams -> (Result Http.Error  (Participante)  -> msg) -> Cmd msg
+putGrupoByIdParticipantesByParticipanteId header_X_Participante capture_id capture_participanteId body toMsg =
     let
         params =
             List.filterMap identity
@@ -1819,7 +2577,9 @@ putGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId body
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -1838,8 +2598,8 @@ putGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId body
                 Nothing
             }
 
-postGrupoByIdPagos : ULID -> Pago -> (Result Http.Error  (Pago)  -> msg) -> Cmd msg
-postGrupoByIdPagos capture_id body toMsg =
+postGrupoByIdPagos : (Maybe ULID) -> ULID -> Pago -> (Result Http.Error  (Pago)  -> msg) -> Cmd msg
+postGrupoByIdPagos header_X_Participante capture_id body toMsg =
     let
         params =
             List.filterMap identity
@@ -1850,7 +2610,9 @@ postGrupoByIdPagos capture_id body toMsg =
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -1990,8 +2752,8 @@ postPagosResumen body toMsg =
                 Nothing
             }
 
-deleteGrupoByIdParticipantesByParticipanteId : ULID -> ULID -> (Result Http.Error  (DeleteParticipanteResult)  -> msg) -> Cmd msg
-deleteGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId toMsg =
+deleteGrupoByIdParticipantesByParticipanteId : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (DeleteParticipanteResult)  -> msg) -> Cmd msg
+deleteGrupoByIdParticipantesByParticipanteId header_X_Participante capture_id capture_participanteId toMsg =
     let
         params =
             List.filterMap identity
@@ -2002,7 +2764,9 @@ deleteGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId t
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2021,8 +2785,8 @@ deleteGrupoByIdParticipantesByParticipanteId capture_id capture_participanteId t
                 Nothing
             }
 
-deleteGrupoByIdPagosByPagoId : ULID -> ULID -> (Result Http.Error  (ULID)  -> msg) -> Cmd msg
-deleteGrupoByIdPagosByPagoId capture_id capture_pagoId toMsg =
+deleteGrupoByIdPagosByPagoId : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (ULID)  -> msg) -> Cmd msg
+deleteGrupoByIdPagosByPagoId header_X_Participante capture_id capture_pagoId toMsg =
     let
         params =
             List.filterMap identity
@@ -2033,7 +2797,9 @@ deleteGrupoByIdPagosByPagoId capture_id capture_pagoId toMsg =
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2052,8 +2818,8 @@ deleteGrupoByIdPagosByPagoId capture_id capture_pagoId toMsg =
                 Nothing
             }
 
-putGrupoByIdPagosByPagoId : ULID -> ULID -> Pago -> (Result Http.Error  (Pago)  -> msg) -> Cmd msg
-putGrupoByIdPagosByPagoId capture_id capture_pagoId body toMsg =
+putGrupoByIdPagosByPagoId : (Maybe ULID) -> ULID -> ULID -> Pago -> (Result Http.Error  (Pago)  -> msg) -> Cmd msg
+putGrupoByIdPagosByPagoId header_X_Participante capture_id capture_pagoId body toMsg =
     let
         params =
             List.filterMap identity
@@ -2064,7 +2830,9 @@ putGrupoByIdPagosByPagoId capture_id capture_pagoId body toMsg =
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2112,8 +2880,8 @@ getRepartijasByRepartijaId capture_repartijaId toMsg =
                 Nothing
             }
 
-putRepartijasByRepartijaIdClaims : ULID -> RepartijaClaim -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
-putRepartijasByRepartijaIdClaims capture_repartijaId body toMsg =
+putRepartijasByRepartijaIdClaims : (Maybe ULID) -> ULID -> RepartijaClaim -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
+putRepartijasByRepartijaIdClaims header_X_Participante capture_repartijaId body toMsg =
     let
         params =
             List.filterMap identity
@@ -2124,7 +2892,9 @@ putRepartijasByRepartijaIdClaims capture_repartijaId body toMsg =
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "repartijas"
@@ -2142,8 +2912,8 @@ putRepartijasByRepartijaIdClaims capture_repartijaId body toMsg =
                 Nothing
             }
 
-deleteRepartijasClaimsByClaimId : ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
-deleteRepartijasClaimsByClaimId capture_claimId toMsg =
+deleteRepartijasClaimsByClaimId : (Maybe ULID) -> ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
+deleteRepartijasClaimsByClaimId header_X_Participante capture_claimId toMsg =
     let
         params =
             List.filterMap identity
@@ -2154,7 +2924,9 @@ deleteRepartijasClaimsByClaimId capture_claimId toMsg =
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "repartijas"
@@ -2172,8 +2944,8 @@ deleteRepartijasClaimsByClaimId capture_claimId toMsg =
                 Nothing
             }
 
-putRepartijasByRepartijaIdNoconsumieronByParticipanteId : ULID -> ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
-putRepartijasByRepartijaIdNoconsumieronByParticipanteId capture_repartijaId capture_participanteId toMsg =
+putRepartijasByRepartijaIdNoconsumieronByParticipanteId : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
+putRepartijasByRepartijaIdNoconsumieronByParticipanteId header_X_Participante capture_repartijaId capture_participanteId toMsg =
     let
         params =
             List.filterMap identity
@@ -2184,7 +2956,9 @@ putRepartijasByRepartijaIdNoconsumieronByParticipanteId capture_repartijaId capt
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "repartijas"
@@ -2203,8 +2977,8 @@ putRepartijasByRepartijaIdNoconsumieronByParticipanteId capture_repartijaId capt
                 Nothing
             }
 
-deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId : ULID -> ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
-deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId capture_repartijaId capture_participanteId toMsg =
+deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
+deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId header_X_Participante capture_repartijaId capture_participanteId toMsg =
     let
         params =
             List.filterMap identity
@@ -2215,7 +2989,9 @@ deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId capture_repartijaId c
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "repartijas"
@@ -2264,8 +3040,8 @@ postRepartijasAccionesPreview body toMsg =
                 Nothing
             }
 
-postRepartijasByRepartijaIdAcciones : ULID -> AccionDeRepartija -> (Result Http.Error  (ResultadoAccionDeRepartija)  -> msg) -> Cmd msg
-postRepartijasByRepartijaIdAcciones capture_repartijaId body toMsg =
+postRepartijasByRepartijaIdAcciones : (Maybe ULID) -> ULID -> AccionDeRepartija -> (Result Http.Error  (ResultadoAccionDeRepartija)  -> msg) -> Cmd msg
+postRepartijasByRepartijaIdAcciones header_X_Participante capture_repartijaId body toMsg =
     let
         params =
             List.filterMap identity
@@ -2276,7 +3052,9 @@ postRepartijasByRepartijaIdAcciones capture_repartijaId body toMsg =
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "repartijas"
@@ -2294,8 +3072,8 @@ postRepartijasByRepartijaIdAcciones capture_repartijaId body toMsg =
                 Nothing
             }
 
-postGrupoByIdFreeze : ULID -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
-postGrupoByIdFreeze capture_id toMsg =
+postGrupoByIdFreeze : (Maybe ULID) -> ULID -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
+postGrupoByIdFreeze header_X_Participante capture_id toMsg =
     let
         params =
             List.filterMap identity
@@ -2306,7 +3084,9 @@ postGrupoByIdFreeze capture_id toMsg =
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2324,8 +3104,8 @@ postGrupoByIdFreeze capture_id toMsg =
                 Nothing
             }
 
-deleteGrupoByIdFreeze : ULID -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
-deleteGrupoByIdFreeze capture_id toMsg =
+deleteGrupoByIdFreeze : (Maybe ULID) -> ULID -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
+deleteGrupoByIdFreeze header_X_Participante capture_id toMsg =
     let
         params =
             List.filterMap identity
@@ -2336,7 +3116,9 @@ deleteGrupoByIdFreeze capture_id toMsg =
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2354,8 +3136,8 @@ deleteGrupoByIdFreeze capture_id toMsg =
                 Nothing
             }
 
-putGrupoByIdTasasdecambioByMoneda : ULID -> Moneda -> (List TasaDeCambio) -> (Result Http.Error  ((List TasaDeCambio))  -> msg) -> Cmd msg
-putGrupoByIdTasasdecambioByMoneda capture_id capture_moneda body toMsg =
+putGrupoByIdTasasdecambioByMoneda : (Maybe ULID) -> ULID -> Moneda -> (List TasaDeCambio) -> (Result Http.Error  ((List TasaDeCambio))  -> msg) -> Cmd msg
+putGrupoByIdTasasdecambioByMoneda header_X_Participante capture_id capture_moneda body toMsg =
     let
         params =
             List.filterMap identity
@@ -2366,7 +3148,9 @@ putGrupoByIdTasasdecambioByMoneda capture_id capture_moneda body toMsg =
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2416,8 +3200,8 @@ getGrupoByIdTransferencias capture_id toMsg =
                 Nothing
             }
 
-postGrupoByIdTransferenciasByTransferenciaIdSaldar : ULID -> ULID -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
-postGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transferenciaId toMsg =
+postGrupoByIdTransferenciasByTransferenciaIdSaldar : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
+postGrupoByIdTransferenciasByTransferenciaIdSaldar header_X_Participante capture_id capture_transferenciaId toMsg =
     let
         params =
             List.filterMap identity
@@ -2428,7 +3212,9 @@ postGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transferen
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2448,8 +3234,8 @@ postGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transferen
                 Nothing
             }
 
-deleteGrupoByIdTransferenciasByTransferenciaIdSaldar : ULID -> ULID -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
-deleteGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transferenciaId toMsg =
+deleteGrupoByIdTransferenciasByTransferenciaIdSaldar : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
+deleteGrupoByIdTransferenciasByTransferenciaIdSaldar header_X_Participante capture_id capture_transferenciaId toMsg =
     let
         params =
             List.filterMap identity
@@ -2460,7 +3246,9 @@ deleteGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transfer
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2480,8 +3268,8 @@ deleteGrupoByIdTransferenciasByTransferenciaIdSaldar capture_id capture_transfer
                 Nothing
             }
 
-postGrupoByIdTransferencias : ULID -> NuevaTransferenciaParams -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
-postGrupoByIdTransferencias capture_id body toMsg =
+postGrupoByIdTransferencias : (Maybe ULID) -> ULID -> NuevaTransferenciaParams -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
+postGrupoByIdTransferencias header_X_Participante capture_id body toMsg =
     let
         params =
             List.filterMap identity
@@ -2492,7 +3280,9 @@ postGrupoByIdTransferencias capture_id body toMsg =
             { method =
                 "POST"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2510,8 +3300,8 @@ postGrupoByIdTransferencias capture_id body toMsg =
                 Nothing
             }
 
-putGrupoByIdTransferenciasByTransferenciaId : ULID -> ULID -> NuevaTransferenciaParams -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
-putGrupoByIdTransferenciasByTransferenciaId capture_id capture_transferenciaId body toMsg =
+putGrupoByIdTransferenciasByTransferenciaId : (Maybe ULID) -> ULID -> ULID -> NuevaTransferenciaParams -> (Result Http.Error  (Transferencia)  -> msg) -> Cmd msg
+putGrupoByIdTransferenciasByTransferenciaId header_X_Participante capture_id capture_transferenciaId body toMsg =
     let
         params =
             List.filterMap identity
@@ -2522,7 +3312,9 @@ putGrupoByIdTransferenciasByTransferenciaId capture_id capture_transferenciaId b
             { method =
                 "PUT"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"
@@ -2541,8 +3333,8 @@ putGrupoByIdTransferenciasByTransferenciaId capture_id capture_transferenciaId b
                 Nothing
             }
 
-deleteGrupoByIdTransferenciasByTransferenciaId : ULID -> ULID -> (Result Http.Error  (ULID)  -> msg) -> Cmd msg
-deleteGrupoByIdTransferenciasByTransferenciaId capture_id capture_transferenciaId toMsg =
+deleteGrupoByIdTransferenciasByTransferenciaId : (Maybe ULID) -> ULID -> ULID -> (Result Http.Error  (ULID)  -> msg) -> Cmd msg
+deleteGrupoByIdTransferenciasByTransferenciaId header_X_Participante capture_id capture_transferenciaId toMsg =
     let
         params =
             List.filterMap identity
@@ -2553,7 +3345,9 @@ deleteGrupoByIdTransferenciasByTransferenciaId capture_id capture_transferenciaI
             { method =
                 "DELETE"
             , headers =
-                []
+                List.filterMap identity
+                    [ Maybe.map (Http.header "X-Participante") header_X_Participante
+                    ]
             , url =
                 Url.Builder.crossOrigin "/api"
                     [ "grupo"

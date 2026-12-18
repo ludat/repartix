@@ -1,8 +1,8 @@
-module Models.Store exposing (empty, ensureGrupo, ensurePagadoYConsumido, ensurePagos, ensureResumen, ensureTransferencias, getGrupo, getPagadoYConsumido, getPago, getPagos, getRepartija, getResumen, getTransferencias, invalidatePagos, invalidateResumen, refreshGrupo, refreshPagadoYConsumido, refreshPago, refreshPagos, refreshRepartija, refreshResumen, refreshTransferencias, removeTransferencia, setGrupo, setPago, setTransferencia, update, updateRepartijaForFrontend)
+module Models.Store exposing (empty, ensureGrupo, ensureNovedades, ensurePagadoYConsumido, ensurePagos, ensureResumen, ensureTransferencias, getGrupo, getNovedades, getPagadoYConsumido, getPago, getPagos, getRepartija, getResumen, getTransferencias, invalidatePagos, invalidateResumen, marcarVisto, refreshGrupo, refreshNovedades, refreshPagadoYConsumido, refreshPago, refreshPagos, refreshRepartija, refreshResumen, refreshTransferencias, removeTransferencia, setGrupo, setPago, setTransferencia, update, updateRepartijaForFrontend)
 
 import Dict exposing (Dict)
 import Effect exposing (Effect)
-import Generated.Api as Api exposing (Grupo, PagadoYConsumido, Pago, RepartijaForFrontend, ResumenGrupo, ShallowPago, Transferencia, ULID)
+import Generated.Api as Api exposing (Grupo, Novedades, PagadoYConsumido, Pago, RepartijaForFrontend, ResumenGrupo, ShallowPago, Transferencia, ULID)
 import Models.Store.Types exposing (Store, StoreMsg(..))
 import RemoteData exposing (RemoteData(..), WebData)
 import Shared.Msg exposing (Msg(..))
@@ -167,6 +167,21 @@ update msg store =
             , Effect.batch
                 [ Effect.sendCmd <| Api.getRepartijasByRepartijaId repartijaId (RemoteData.fromResult >> RepartijaFetched repartijaId >> StoreMsg)
                 ]
+            )
+
+        NovedadesFetched grupoId participanteId novedades ->
+            ( { store | novedades = store.novedades |> Dict.insert ( grupoId, participanteId ) novedades }
+            , Effect.telemetryEvent <| trackDecodeErrors "getGrupoByIdParticipantesByParticipanteIdNovedades" novedades
+            )
+
+        FetchNovedades grupoId participanteId ->
+            ( store
+            , Effect.sendCmd <| Api.getGrupoByIdParticipantesByParticipanteIdNovedades grupoId participanteId (RemoteData.fromResult >> NovedadesFetched grupoId participanteId >> StoreMsg)
+            )
+
+        MarcarVisto grupoId participanteId eventoId ->
+            ( store
+            , Effect.sendCmd <| Api.putGrupoByIdParticipantesByParticipanteIdVisto grupoId participanteId eventoId (RemoteData.fromResult >> NovedadesFetched grupoId participanteId >> StoreMsg)
             )
 
 
@@ -460,4 +475,38 @@ empty =
     , pagadoYConsumidoPorParticipante = Dict.empty
     , transferenciasPorGrupo = Dict.empty
     , pagos = Dict.empty
+    , novedades = Dict.empty
     }
+
+
+refreshNovedades : ULID -> ULID -> Effect msg
+refreshNovedades grupoId participanteId =
+    Effect.sendStoreMsg <| FetchNovedades grupoId participanteId
+
+
+ensureNovedades : ULID -> ULID -> Store -> Effect msg
+ensureNovedades grupoId participanteId store =
+    case getNovedades grupoId participanteId store of
+        NotAsked ->
+            refreshNovedades grupoId participanteId
+
+        Loading ->
+            Effect.none
+
+        Failure _ ->
+            Effect.none
+
+        Success _ ->
+            Effect.none
+
+
+marcarVisto : ULID -> ULID -> ULID -> Effect msg
+marcarVisto grupoId participanteId eventoId =
+    Effect.sendStoreMsg <| MarcarVisto grupoId participanteId eventoId
+
+
+getNovedades : ULID -> ULID -> Store -> WebData Novedades
+getNovedades grupoId participanteId store =
+    store.novedades
+        |> Dict.get ( grupoId, participanteId )
+        |> Maybe.withDefault NotAsked

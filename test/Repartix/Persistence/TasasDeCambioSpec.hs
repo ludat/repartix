@@ -7,6 +7,7 @@ import Protolude
 import Test.Hspec
 
 import Repartix.Core
+import Repartix.Evento (sinActor)
 import Repartix.Moneda
 import Repartix.Persistence
 import Repartix.Persistence.Schema qualified as Schema
@@ -23,7 +24,7 @@ spec = do
 
     sinId tasa = (tasa.unaMoneda, tasa.otraMoneda, tasa.unMonto, tasa.otroMonto)
 
-    guardar = guardarTasasDeCambio
+    guardar = guardarTasasDeCambio sinActor
     comoSeGuarda = sinId . normalizarTasa
 
   describe "normalizarTasa" $ do

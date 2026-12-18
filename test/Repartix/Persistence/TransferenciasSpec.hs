@@ -8,6 +8,7 @@ import Test.Hspec
 
 import Repartix.Core
 import Repartix.Deudas
+import Repartix.Evento (sinActor)
 import Repartix.Moneda
 import Repartix.Monto (Monto)
 import Repartix.Participante
@@ -31,9 +32,9 @@ spec = do
   describe "congelarGrupo" $ do
     it "deja pendientes las transferencias que saldan las deudas de los gastos" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 una otra
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 una otra
 
-      congelado <- runDb (congelarGrupo grupo.id) >>= either (panic . show) pure
+      congelado <- runDb (congelarGrupo sinActor grupo.id) >>= either (panic . show) pure
       congelado.congeladoAt `shouldSatisfy` isJust
 
       guardadas <- runDb $ fetchTransferencias grupo.id
@@ -44,20 +45,20 @@ spec = do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
 
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 150 una otra
-      _ <- runDb (congelarGrupo grupo.id) >>= either (panic . show) pure
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 150 una otra
+      _ <- runDb (congelarGrupo sinActor grupo.id) >>= either (panic . show) pure
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       pendientes guardadas `shouldBe` [entre otra una 250 ARS]
 
     it "no congela si hay un gasto inválido" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 una otra
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 una otra
       -- Un gasto sin deudores no entra en los netos: congelar así fijaría una
       -- deuda a la que le falta plata.
-      _ <- runDb $ savePago grupo.id $ (gastoEntre ARS 70 una otra){deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id $ (gastoEntre ARS 70 una otra){deudores = distribucionVacia}
 
-      runDb (congelarGrupo grupo.id) `shouldReturn` Left (HayGastosInvalidos 1)
+      runDb (congelarGrupo sinActor grupo.id) `shouldReturn` Left (HayGastosInvalidos 1)
 
       sigueAbierto <- runDb $ fetchGrupo grupo.id
       (sigueAbierto >>= (.congeladoAt)) `shouldBe` Nothing
@@ -66,9 +67,9 @@ spec = do
 
     it "no congela si falta la tasa de cambio de una moneda con deuda" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
-      _ <- runDb $ savePago grupo.id $ gastoEntre USD 50 una otra
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre USD 50 una otra
 
-      runDb (congelarGrupo grupo.id) `shouldReturn` Left (FaltanTasasDeCambio [USD])
+      runDb (congelarGrupo sinActor grupo.id) `shouldReturn` Left (FaltanTasasDeCambio [USD])
 
       sigueAbierto <- runDb $ fetchGrupo grupo.id
       (sigueAbierto >>= (.congeladoAt)) `shouldBe` Nothing
@@ -79,7 +80,7 @@ spec = do
       congelarConDeuda runDb grupo una otra 100
       pendiente <- unaPendiente runDb grupo.id
 
-      marcada <- runDb $ marcarTransferenciaSaldada grupo.id pendiente
+      marcada <- runDb $ marcarTransferenciaSaldada sinActor grupo.id pendiente
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       pendientes guardadas `shouldBe` []
@@ -93,7 +94,7 @@ spec = do
       congelarConDeuda runDb grupo una otra 100
       pendiente <- unaPendiente runDb grupo.id
 
-      runDb (marcarTransferenciaSaldada ajeno.id pendiente) `shouldReturn` Nothing
+      runDb (marcarTransferenciaSaldada sinActor ajeno.id pendiente) `shouldReturn` Nothing
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       hechas guardadas `shouldBe` []
@@ -103,9 +104,9 @@ spec = do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
       pendiente <- unaPendiente runDb grupo.id
-      _ <- runDb $ marcarTransferenciaSaldada grupo.id pendiente
+      _ <- runDb $ marcarTransferenciaSaldada sinActor grupo.id pendiente
 
-      desmarcada <- runDb $ desmarcarTransferenciaSaldada grupo.id pendiente
+      desmarcada <- runDb $ desmarcarTransferenciaSaldada sinActor grupo.id pendiente
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       hechas guardadas `shouldBe` []
@@ -117,9 +118,9 @@ spec = do
       (ajeno, _, _) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
       pendiente <- unaPendiente runDb grupo.id
-      _ <- runDb $ marcarTransferenciaSaldada grupo.id pendiente
+      _ <- runDb $ marcarTransferenciaSaldada sinActor grupo.id pendiente
 
-      runDb (desmarcarTransferenciaSaldada ajeno.id pendiente) `shouldReturn` Nothing
+      runDb (desmarcarTransferenciaSaldada sinActor ajeno.id pendiente) `shouldReturn` Nothing
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       pendientes guardadas `shouldBe` []
@@ -129,13 +130,13 @@ spec = do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
       pendiente <- unaPendiente runDb grupo.id
-      _ <- runDb $ marcarTransferenciaSaldada grupo.id pendiente
+      _ <- runDb $ marcarTransferenciaSaldada sinActor grupo.id pendiente
       -- Otro gasto y otro congelamiento para que quede una pendiente al lado de
       -- la hecha: la deuda vieja ya la saldó la transferencia de arriba.
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 40 una otra
-      _ <- runDb (congelarGrupo grupo.id) >>= either (panic . show) pure
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 40 una otra
+      _ <- runDb (congelarGrupo sinActor grupo.id) >>= either (panic . show) pure
 
-      runDb $ unfreezeGrupo grupo.id
+      runDb $ unfreezeGrupo sinActor grupo.id
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       pendientes guardadas `shouldBe` []
@@ -145,7 +146,7 @@ spec = do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
 
-      runDb $ unfreezeGrupo grupo.id
+      runDb $ unfreezeGrupo sinActor grupo.id
 
       descongelado <- runDb $ fetchGrupo grupo.id
       (descongelado >>= (.congeladoAt)) `shouldBe` Nothing
@@ -153,12 +154,12 @@ spec = do
   describe "editarTransferencia" $ do
     it "cambia quién, a quién y cuánto, y deja la fecha" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
-      creada <- runDb $ crearTransferenciaSaldada grupo.id otra una 20 USD
+      creada <- runDb $ crearTransferenciaSaldada sinActor grupo.id otra una 20 USD
       -- La fecha como quedó en la db, que la guarda con menos precisión que
       -- la que devuelve 'crearTransferenciaSaldada'.
       antes <- runDb $ fetchTransferencias grupo.id
 
-      editada <- runDb $ editarTransferencia grupo.id creada.id una otra 35 ARS
+      editada <- runDb $ editarTransferencia sinActor grupo.id creada.id una otra 35 ARS
 
       fmap resumir editada `shouldBe` Just (entre una otra 35 ARS)
       (editada >>= (.saldadaAt)) `shouldBe` (headMay antes >>= (.saldadaAt))
@@ -168,9 +169,9 @@ spec = do
     it "no toca la de otro grupo" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       (ajeno, _, _) <- grupoDeDos (RunDb runDb)
-      creada <- runDb $ crearTransferenciaSaldada grupo.id otra una 20 USD
+      creada <- runDb $ crearTransferenciaSaldada sinActor grupo.id otra una 20 USD
 
-      runDb (editarTransferencia ajeno.id creada.id una otra 35 ARS) `shouldReturn` Nothing
+      runDb (editarTransferencia sinActor ajeno.id creada.id una otra 35 ARS) `shouldReturn` Nothing
 
       guardadas <- runDb $ fetchTransferencias grupo.id
       hechas guardadas `shouldBe` [entre otra una 20 USD]
@@ -179,14 +180,14 @@ spec = do
     it "corre la acción si el grupo no está congelado" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
 
-      resultado <- runDb $ withGrupoDescongelado grupo.id $ crearTransferenciaSaldada grupo.id otra una 20 USD
+      resultado <- runDb $ withGrupoDescongelado grupo.id $ crearTransferenciaSaldada sinActor grupo.id otra una 20 USD
       fmap resumir resultado `shouldBe` Right (entre otra una 20 USD)
 
     it "no la corre si el grupo está congelado" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
       congelarConDeuda runDb grupo una otra 100
 
-      resultado <- runDb $ withGrupoDescongelado grupo.id $ crearTransferenciaSaldada grupo.id otra una 20 USD
+      resultado <- runDb $ withGrupoDescongelado grupo.id $ crearTransferenciaSaldada sinActor grupo.id otra una 20 USD
       fmap resumir resultado `shouldBe` Left GrupoYaCongelado
 
       guardadas <- runDb $ fetchTransferencias grupo.id
@@ -199,7 +200,7 @@ spec = do
     it "nace hecha, sin pasar por un congelamiento" $ \(RunDb runDb) -> do
       (grupo, una, otra) <- grupoDeDos (RunDb runDb)
 
-      creada <- runDb $ crearTransferenciaSaldada grupo.id otra una 20 USD
+      creada <- runDb $ crearTransferenciaSaldada sinActor grupo.id otra una 20 USD
       creada.saldadaAt `shouldSatisfy` isJust
 
       guardadas <- runDb $ fetchTransferencias grupo.id
@@ -236,8 +237,8 @@ congelarConDeuda ::
   -> Monto
   -> IO ()
 congelarConDeuda runDb grupo pagador deudor monto = do
-  _ <- runDb $ savePago grupo.id $ gastoEntre ARS monto pagador deudor
-  _ <- runDb (congelarGrupo grupo.id) >>= either (panic . show) pure
+  _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS monto pagador deudor
+  _ <- runDb (congelarGrupo sinActor grupo.id) >>= either (panic . show) pure
   pure ()
 
 -- | Un grupo con dos participantes, que es todo lo que hace falta para mirar el
@@ -245,7 +246,7 @@ congelarConDeuda runDb grupo pagador deudor monto = do
 grupoDeDos :: RunDb -> IO (Grupo, ParticipanteId, ParticipanteId)
 grupoDeDos (RunDb runDb) = do
   grupo <- runDb $ createGrupo "Viaje" "una"
-  otra <- runDb (addParticipante grupo.id "otra") >>= either (panic . show) pure
+  otra <- runDb (addParticipante sinActor grupo.id "otra") >>= either (panic . show) pure
   case grupo.participantes of
     [una] -> pure (grupo, ParticipanteId una.id, ParticipanteId otra.id)
     _ -> panic "se esperaba exactamente un participante"

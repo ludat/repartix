@@ -18,6 +18,7 @@ library
       Repartix.Core
       Repartix.Deudas
       Repartix.Email
+      Repartix.Evento
       Repartix.Moneda
       Repartix.Monto
       Repartix.Netos
@@ -101,6 +102,7 @@ library
 
 library database
   exposed-modules:
+      Database.Beam.Postgres.UpdateReturning
       Repartix.Persistence
       Repartix.Persistence.Migration_2026_05_26_FixDates
       Repartix.Persistence.Pg
@@ -591,9 +593,13 @@ test-suite spec
       Repartix.Deudas.TelemetriaSpec
       Repartix.DeudasSpec
       Repartix.EstabilidadSpec
+      Repartix.EventoSpec
       Repartix.MonedaSpec
+      Repartix.Persistence.EventosDeOperacionesSpec
+      Repartix.Persistence.EventosSpec
       Repartix.Persistence.GrupoSpec
       Repartix.Persistence.LoginAttemptsSpec
+      Repartix.Persistence.NovedadesSpec
       Repartix.Persistence.PagosSpec
       Repartix.Persistence.SpecHook
       Repartix.Persistence.TasasDeCambioSpec
