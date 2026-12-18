@@ -19,6 +19,7 @@ module Site.Auth (
   mkSessionKey,
   openChallenge,
   sessionAuthHandler,
+  optionalAuthHandler,
   renderSessionCookie,
   sessionDurationSeconds,
   sessionRefreshThreshold,
@@ -76,7 +77,7 @@ import Repartix
 import Site.Types (App (..))
 
 -- | The servant Context entries needed to serve @AuthProtect@ routes.
-type AuthContext = '[AuthHandler Request User, AuthHandler Request Session]
+type AuthContext = '[AuthHandler Request User, AuthHandler Request Session, AuthHandler Request (Maybe User)]
 
 -- Routes are tagged with the payload their handler wants — @AuthProtect User@
 -- for identity only, @AuthProtect Session@ when the expiry matters too —
@@ -84,6 +85,8 @@ type AuthContext = '[AuthHandler Request User, AuthHandler Request Session]
 type instance AuthServerData (AuthProtect User) = User
 
 type instance AuthServerData (AuthProtect Session) = Session
+
+type instance AuthServerData (AuthProtect (Maybe User)) = Maybe User
 
 -- | Build the symmetric signing key from the configured secret.
 mkSessionKey :: Text -> JWK
@@ -439,3 +442,9 @@ unauthorized =
     { errBody = "{\"error\":\"not authenticated\"}"
     , errHeaders = [("Content-Type", "application/json")]
     }
+
+optionalAuthHandler :: App -> AuthHandler Request (Maybe User)
+optionalAuthHandler app = mkAuthHandler $ \req ->
+  case sessionTokenFromRequest req of
+    Nothing -> pure Nothing
+    Just token -> liftIO $ verifyToken app.jwk token

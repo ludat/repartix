@@ -9,6 +9,9 @@ module Site.Handler.Grupos (
   handleFreezeGrupo,
   handleGetMisGrupos,
   handleGetNombresDeGrupos,
+  handleGetEventos,
+  handleGetNovedades,
+  handleMarcarVisto,
   handleGetNetos,
   handleGuardarTasasDeCambio,
   handleShowGrupo,
@@ -23,6 +26,7 @@ import Servant
 
 import Preludat
 import Repartix
+import Repartix.Evento (Novedades, PaginaDeEventos)
 import Repartix.Persistence (
   CongelamientoRechazado (..),
   ConteoDeGastos (..),
@@ -36,11 +40,16 @@ import Repartix.Persistence (
   createGrupoForUser,
   deleteShallowParticipante,
   editarParticipante,
+  existeGrupo,
+  fetchEventos,
   fetchGrupo,
   fetchGruposForUser,
   fetchNombresDeGrupos,
+  fetchNovedades,
+  fetchParticipanteDelGrupo,
   fetchTransferencias,
   guardarTasasDeCambio,
+  marcarEventosVistos,
   netosDeGrupo,
   unclaimParticipante,
   unfreezeGrupo,
@@ -70,7 +79,7 @@ handleGetNetos grupoId = do
       `orElseMay` throwJsonError err404 "Grupo no encontrado"
 
   case grupo.congeladoAt of
-    Just _ -> pure GrupoCongelado
+    Just _ -> pure ResumenDeGrupoCongelado
     Nothing -> do
       transferencias <- runBeamFastRead $ fetchTransferencias grupoId
       netosDeGastos <- runBeamFastRead $ netosDeGrupo grupoId
@@ -80,7 +89,7 @@ handleGetNetos grupoId = do
       let tabla = tablaDeTasas grupo.monedaPorDefecto grupo.tasasDeCambio
 
       pure
-        $ GrupoAbierto
+        $ ResumenDeGrupoAbierto
           ResumenAbierto
             { netos = netos
             , consolidado = consolidarNetos tabla (netosConSaldo netos)
@@ -88,9 +97,9 @@ handleGetNetos grupoId = do
             , cantidadPagosInvalidos = conteo.invalidos
             }
 
-handleDeleteParticipante :: ULID -> ULID -> AppHandler DeleteParticipanteResult
-handleDeleteParticipante grupoId participanteId = do
-  result <- runBeamWrite $ deleteShallowParticipante grupoId participanteId
+handleDeleteParticipante :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler DeleteParticipanteResult
+handleDeleteParticipante sesion declarado grupoId participanteId = do
+  result <- runBeamWrite $ deleteShallowParticipante (actorDe sesion declarado) grupoId participanteId
   pure $ case result of
     Left rejection -> DeleteRejected rejection
     Right () -> DeleteAccepted participanteId
@@ -100,17 +109,17 @@ handleShowGrupo grupoId = do
   runBeamFastRead (fetchGrupo grupoId)
     `orElseMay` throwJsonError err404 "Grupo no encontrado"
 
-handleCreateParticipante :: ULID -> ParticipanteAddParams -> AppHandler Participante
-handleCreateParticipante grupoId ParticipanteAddParams{name} = do
-  runBeamWrite (addParticipante grupoId name)
+handleCreateParticipante :: Maybe User -> Maybe ULID -> ULID -> ParticipanteAddParams -> AppHandler Participante
+handleCreateParticipante sesion declarado grupoId ParticipanteAddParams{name} = do
+  runBeamWrite (addParticipante (actorDe sesion declarado) grupoId name)
     `Site.Handler.Utils.orElse` throwParticipanteError
 
-handleUpdateParticipante :: ULID -> ULID -> ParticipanteUpdateParams -> AppHandler Participante
-handleUpdateParticipante grupoId participanteId params = do
+handleUpdateParticipante :: Maybe User -> Maybe ULID -> ULID -> ULID -> ParticipanteUpdateParams -> AppHandler Participante
+handleUpdateParticipante sesion declarado grupoId participanteId params = do
   -- Vacío es lo mismo que no haberlo cargado.
   let datosDeCobro = mfilter (not . Text.null) (Text.strip <$> params.datosDeCobro)
 
-  runBeamWrite (editarParticipante grupoId participanteId params.nombre datosDeCobro)
+  runBeamWrite (editarParticipante (actorDe sesion declarado) grupoId participanteId params.nombre datosDeCobro)
     `Site.Handler.Utils.orElse` throwParticipanteError
 
 -- | Crear y editar responden con un error HTTP; reclamar y borrar, en cambio,
@@ -158,9 +167,9 @@ handleUnclaimParticipante :: User -> ULID -> ULID -> AppHandler Participante
 handleUnclaimParticipante user grupoId participanteId = do
   runBeamWrite $ unclaimParticipante grupoId participanteId user.id
 
-handleFreezeGrupo :: ULID -> AppHandler Grupo
-handleFreezeGrupo grupoId = do
-  resultado <- runBeamWrite $ congelarGrupo grupoId
+handleFreezeGrupo :: Maybe User -> Maybe ULID -> ULID -> AppHandler Grupo
+handleFreezeGrupo sesion declarado grupoId = do
+  resultado <- runBeamWrite $ congelarGrupo (actorDe sesion declarado) grupoId
 
   case resultado of
     Right grupo -> pure grupo
@@ -176,17 +185,17 @@ handleFreezeGrupo grupoId = do
         $ "Faltan las tasas de cambio de: "
         <> Text.intercalate ", " (fmap show monedas)
 
-handleUnfreezeGrupo :: ULID -> AppHandler Grupo
-handleUnfreezeGrupo grupoId = do
+handleUnfreezeGrupo :: Maybe User -> Maybe ULID -> ULID -> AppHandler Grupo
+handleUnfreezeGrupo sesion declarado grupoId = do
   runBeamWrite
     ( do
-        unfreezeGrupo grupoId
+        unfreezeGrupo (actorDe sesion declarado) grupoId
         fetchGrupo grupoId
     )
     `orElseMay` throwJsonError err404 "Grupo no encontrado"
 
-handleUpdateGrupo :: ULID -> UpdateGrupoParams -> AppHandler Grupo
-handleUpdateGrupo grupoId params = do
+handleUpdateGrupo :: Maybe User -> Maybe ULID -> ULID -> UpdateGrupoParams -> AppHandler Grupo
+handleUpdateGrupo sesion declarado grupoId params = do
   runBeamWrite
     ( fetchGrupo grupoId >>= \case
         Nothing -> pure $ Left GrupoInexistente
@@ -197,13 +206,13 @@ handleUpdateGrupo grupoId params = do
           | estaCongelado grupo && params.monedaPorDefecto /= grupo.monedaPorDefecto ->
               pure $ Left GrupoYaCongelado
           | otherwise -> do
-              updateGrupo grupoId params.nombre params.monedaPorDefecto
+              updateGrupo (actorDe sesion declarado) grupo params.nombre params.monedaPorDefecto
               maybeToRight GrupoInexistente <$> fetchGrupo grupoId
     )
     `orElse` throwGrupoNoEditable
 
-handleGuardarTasasDeCambio :: ULID -> Moneda -> [TasaDeCambio] -> AppHandler [TasaDeCambio]
-handleGuardarTasasDeCambio grupoId moneda tasas = do
+handleGuardarTasasDeCambio :: Maybe User -> Maybe ULID -> ULID -> Moneda -> [TasaDeCambio] -> AppHandler [TasaDeCambio]
+handleGuardarTasasDeCambio sesion declarado grupoId moneda tasas = do
   -- La tabla usa una tasa por moneda y descarta la que no le sirve a 'moneda':
   -- la ajena, la de una moneda consigo misma, la que tiene un lado en cero y la
   -- repetida. Si sobró alguna es que algo de eso pasó; cuál no lo decimos
@@ -213,5 +222,25 @@ handleGuardarTasasDeCambio grupoId moneda tasas = do
 
   -- La tasa es lo que fija las deudas al congelar, así que cambiarla después
   -- dejaría las transferencias guardadas hablando de otro tipo de cambio.
-  runBeamWrite (withGrupoDescongelado grupoId $ guardarTasasDeCambio grupoId moneda tasas)
+  runBeamWrite (withGrupoDescongelado grupoId $ guardarTasasDeCambio (actorDe sesion declarado) grupoId moneda tasas)
     `orElse` throwGrupoNoEditable
+
+handleGetEventos :: ULID -> Maybe ULID -> AppHandler PaginaDeEventos
+handleGetEventos grupoId antesDe = do
+  existe <- runBeamFastRead $ existeGrupo grupoId
+  unless existe $ throwJsonError err404 "Grupo no encontrado"
+  runBeamFastRead $ fetchEventos grupoId antesDe
+
+handleGetNovedades :: ULID -> ULID -> AppHandler Novedades
+handleGetNovedades grupoId participanteId = do
+  participante <- runBeamFastRead $ fetchParticipanteDelGrupo grupoId participanteId
+  when (isNothing participante) $ throwJsonError err404 "Participante no encontrado"
+  runBeamFastRead $ fetchNovedades grupoId participanteId
+
+handleMarcarVisto :: ULID -> ULID -> ULID -> AppHandler Novedades
+handleMarcarVisto grupoId participanteId eventoId = do
+  participante <- runBeamFastRead $ fetchParticipanteDelGrupo grupoId participanteId
+  when (isNothing participante) $ throwJsonError err404 "Participante no encontrado"
+  runBeamWrite $ do
+    marcarEventosVistos participanteId eventoId
+    fetchNovedades grupoId participanteId

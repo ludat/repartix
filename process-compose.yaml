@@ -21,7 +21,7 @@ processes:
   tests:
     disabled: true
     command: |
-      ghcid --command='stack repl repartix:test:spec' --reload=./config --run=Main.main --warnings
+      ghcid --command='stack repl --test --main-is repartix:test:spec' --reload=./config --run=Main.main --warnings
     is_tty: true
   frontend:
     command: pnpm start

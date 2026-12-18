@@ -83,6 +83,7 @@ data GrupoParaUsuario = GrupoParaUsuario
   , nombre :: Text
   , monedaPorDefecto :: Moneda
   , estado :: EstadoParaUsuario
+  , novedades :: Int
   }
   deriving (Show, Eq, Generic)
 

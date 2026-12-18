@@ -38,7 +38,7 @@ page : Shared.Model -> Route { grupoId : String, repartijaId : String } -> Page 
 page shared route =
     Page.new
         { init = \() -> init route.params.grupoId route.params.repartijaId shared.store
-        , update = update (Shared.currentParticipante shared route.params.grupoId) shared.store
+        , update = update (Shared.participantePropio shared route.params.grupoId) (Shared.currentParticipante shared route.params.grupoId) shared.store
         , subscriptions = subscriptions
         , view =
             view (Shared.currentParticipante shared route.params.grupoId)
@@ -188,8 +188,8 @@ type Msg
     | AccionRespondida AccionEnCurso (WebData ResultadoAccionDeRepartija)
 
 
-update : Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
-update maybeParticipanteId store msg model =
+update : Maybe ULID -> Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio maybeParticipanteId store msg model =
     case msg of
         NoOp ->
             ( model
@@ -385,7 +385,8 @@ update maybeParticipanteId store msg model =
                     if puedeConfirmar accion then
                         ( { model | accionEnCurso = Just { accion | confirmacion = Loading } }
                         , Effect.sendCmd <|
-                            Api.postRepartijasByRepartijaIdAcciones model.repartijaId
+                            Api.postRepartijasByRepartijaIdAcciones participantePropio
+                                model.repartijaId
                                 pedida
                                 (RemoteData.fromResult >> AccionRespondida accion)
                         )
@@ -549,7 +550,8 @@ update maybeParticipanteId store msg model =
                                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                                     , if newCantidad > 0 then
                                         Effect.sendCmd <|
-                                            Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                                            Api.putRepartijasByRepartijaIdClaims participantePropio
+                                                model.repartijaId
                                                 { id = emptyUlid
                                                 , participante = participanteId
                                                 , itemId = item.id
@@ -559,7 +561,8 @@ update maybeParticipanteId store msg model =
 
                                       else
                                         Effect.sendCmd <|
-                                            Api.deleteRepartijasClaimsByClaimId oldClaim.id
+                                            Api.deleteRepartijasClaimsByClaimId participantePropio
+                                                oldClaim.id
                                                 (RemoteData.fromResult >> RepartijaClaimResponded)
                                     )
 
@@ -567,7 +570,8 @@ update maybeParticipanteId store msg model =
                                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                                     , if deltaCantidad > 0 then
                                         Effect.sendCmd <|
-                                            Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                                            Api.putRepartijasByRepartijaIdClaims participantePropio
+                                                model.repartijaId
                                                 { id = emptyUlid
                                                 , participante = participanteId
                                                 , itemId = item.id
@@ -590,7 +594,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                     , Effect.sendCmd <|
-                        Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                        Api.putRepartijasByRepartijaIdClaims participantePropio
+                            model.repartijaId
                             { id = emptyUlid
                             , participante = participanteId
                             , itemId = item.id
@@ -607,7 +612,8 @@ update maybeParticipanteId store msg model =
                 Just _ ->
                     ( { model | pendingItemOperation = Just item.itemId }
                     , Effect.sendCmd <|
-                        Api.deleteRepartijasClaimsByClaimId item.id
+                        Api.deleteRepartijasClaimsByClaimId participantePropio
+                            item.id
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )
 
@@ -619,7 +625,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( model
                     , Effect.sendCmd <|
-                        Api.putRepartijasByRepartijaIdNoconsumieronByParticipanteId model.repartijaId
+                        Api.putRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
+                            model.repartijaId
                             participanteId
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )
@@ -632,7 +639,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( model
                     , Effect.sendCmd <|
-                        Api.deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId model.repartijaId
+                        Api.deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
+                            model.repartijaId
                             participanteId
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )

@@ -20,6 +20,7 @@ import Test.Hspec
 
 import Preludat
 import Repartix qualified as M
+import Repartix.Evento (sinActor)
 import Repartix.Persistence
 import Repartix.Persistence.Schema
 import Repartix.PgRoll qualified as PgRoll
@@ -199,14 +200,14 @@ reguardar :: Telemetry -> Connection -> ULID -> M.Pago -> IO ()
 reguardar telemetry conn unGrupoId pago =
   conTransaccionDeEscritura telemetry conn
     $ void
-    $ savePago unGrupoId pago{M.nombre = "Cena editada"}
+    $ savePago sinActor unGrupoId pago{M.nombre = "Cena editada"}
 
 -- | Una transacción como la del handler: reclamar un item.
 reclamar :: Telemetry -> Connection -> ULID -> ULID -> M.ParticipanteId -> IO ()
 reclamar telemetry conn unaRepartijaId unItemId participante =
   conTransaccionDeEscritura telemetry conn
     $ void
-    $ saveRepartijaClaim unaRepartijaId (M.RepartijaClaim nullUlid participante unItemId Nothing)
+    $ saveRepartijaClaim sinActor unaRepartijaId (M.RepartijaClaim nullUlid participante unItemId Nothing)
 
 -- | Vuelve al estado sin claims, con el cache al día.
 limpiarClaims :: Telemetry -> Connection -> Escenario -> IO ()
@@ -225,7 +226,7 @@ prepararEscenario :: Telemetry -> Connection -> IO Escenario
 prepararEscenario telemetry conn = conTransaccionDeEscritura telemetry conn $ do
   grupo <- createGrupo "Concurrencia" "uno"
   otro <-
-    addParticipante grupo.id "otro" >>= \case
+    addParticipante sinActor grupo.id "otro" >>= \case
       Right participante -> pure $ M.ParticipanteId participante.id
       Left e -> panic (show e)
   let uno = case grupo.participantes of
@@ -233,7 +234,7 @@ prepararEscenario telemetry conn = conTransaccionDeEscritura telemetry conn $ do
         [] -> panic "el grupo deberia tener un participante"
 
   pago <-
-    savePago grupo.id
+    savePago sinActor grupo.id
       $ M.Pago
         { M.pagoId = nullUlid
         , M.monto = 100

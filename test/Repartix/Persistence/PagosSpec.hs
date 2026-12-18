@@ -18,6 +18,7 @@ import Test.QuickCheck
 import Repartix.AccionDeRepartija (AccionDeRepartija (..))
 import Repartix.Core
 import Repartix.Deudas
+import Repartix.Evento (sinActor)
 import Repartix.Moneda
 import Repartix.Monto
 import Repartix.Participante (Participante (..), ParticipanteId (..))
@@ -33,9 +34,9 @@ spec =
   describe "pago persistance" $ do
     it "I can update a distribution multiple times and the last one is the one that counts" $ \(RunDb runDb) -> property $ \pagoOriginal d1 d2 -> do
       grupo <- runDb $ createGrupo "Test Grupo" "alguien"
-      pago <- runDb $ savePago grupo.id pagoOriginal
-      pago <- runDb $ updatePago grupo.id pago.pagoId pago{pagadores = pago.pagadores{tipo = d1}}
-      pago <- runDb $ updatePago grupo.id pago.pagoId pago{pagadores = pago.pagadores{tipo = d2}}
+      pago <- runDb $ savePago sinActor grupo.id pagoOriginal
+      pago <- runDb $ savePago sinActor grupo.id pago{pagadores = pago.pagadores{tipo = d1}}
+      pago <- runDb $ savePago sinActor grupo.id pago{pagadores = pago.pagadores{tipo = d2}}
       pagoWithoutIds pago `shouldBe` pagoWithoutIds pagoOriginal{pagadores = Distribucion nullUlid d2}
 
     it "updating a pago with fresh distribución ids doesn't leave orphans" $ \(RunDb runDb) -> do
@@ -52,7 +53,7 @@ spec =
             Distribucion nullUlid $
               TipoDistribucionRepartija $
                 Repartija nullUlid "Cena" 0 SobrasNoDistribuir [RepartijaItem nullUlid "Item" 100 1] [] []
-      _ <- runDb $ updatePago grupo.id pago.pagoId pago{pagadores = nuevosPagadores, deudores = nuevosDeudores}
+      _ <- runDb $ savePago sinActor grupo.id pago{pagadores = nuevosPagadores, deudores = nuevosDeudores}
 
       runDb countOrphanedDistribuciones `shouldReturn` 0
 
@@ -67,19 +68,27 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      _ <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       claimsBefore <- runDb countAllClaims
       claimsBefore `shouldBe` 1
 
-      _ <- runDb $ updatePago grupo.id pago.pagoId pago
+      _ <- runDb $ savePago sinActor grupo.id pago
       claimsAfter <- runDb countAllClaims
       claimsAfter `shouldBe` 1
 
     it "Pago roundtrips from the db" $ \(RunDb runDb) -> property $ \pago -> do
       grupo <- runDb $ createGrupo "Test Grupo" "alguien"
-      savedPago <- runDb $ savePago grupo.id pago
+      savedPago <- runDb $ savePago sinActor grupo.id pago
       fetchedPago <- runDb $ fetchPago grupo.id savedPago.pagoId
       fetchedPago `shouldBe` savedPago
+
+    it "guardar un gasto con el id de un gasto de otro grupo falla y no lo toca" $ \(RunDb runDb) -> do
+      (grupo, uno, otro) <- runDb grupoConDosParticipantes
+      (ajeno, _, _) <- runDb grupoConDosParticipantes
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
+      runDb (savePago sinActor ajeno.id pago{nombre = "Robado"})
+        `shouldThrow` (== PagoDeOtroGrupo)
+      runDb (fetchPago grupo.id pago.pagoId) `shouldReturn` pago
 
     it "adding a claim turns an invalid repartija pago valid, and the stored flag reflects it" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Test Grupo" "alguien"
@@ -94,7 +103,7 @@ spec =
       -- Claiming the whole item makes the montos add up. Saving the claim must
       -- update the stored flag on its own, since the resumen no longer recomputes
       -- validity on read.
-      _ <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       shallowAfter <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowAfter `shouldBe` [True]
 
@@ -103,11 +112,11 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      repartijaConClaim <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      repartijaConClaim <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       shallowValid <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowValid `shouldBe` [True]
 
-      repartijaSinClaim <- runDb $ deleteRepartijaClaim (primerClaim repartijaConClaim).id
+      repartijaSinClaim <- runDb $ deleteRepartijaClaim sinActor (primerClaim repartijaConClaim).id
       repartijaSinClaim.repartija.claims `shouldBe` []
       shallowInvalid <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowInvalid `shouldBe` [False]
@@ -117,9 +126,9 @@ spec =
       pago <- runDb $ saveRepartijaPagoConPropina grupo
       let repartija = repartijaDe pago
           item = primerItem repartija
-      _ <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) item.id Nothing)
+      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) item.id Nothing)
 
-      resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija u (AgregarUnidades item.id 1)
+      resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija sinActor u (AgregarUnidades item.id 1)
       fmap (.repartija.extra) resultado `shouldBe` Right 100
 
       guardado <- runDb $ fetchPago grupo.id pago.pagoId
@@ -134,7 +143,7 @@ spec =
       grupo <- runDb $ createGrupo "Test Grupo" "alguien"
       pago <-
         runDb $
-          savePago grupo.id $
+          savePago sinActor grupo.id $
             Pago
               { pagoId = nullUlid
               , monto = 300
@@ -161,9 +170,9 @@ spec =
       (queda, seVa) <- case repartija.items of
         [a, b] -> pure (a, b)
         _ -> panic "esperaba dos items"
-      _ <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) seVa.id (Just 2))
+      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) seVa.id (Just 2))
 
-      resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija u (UnirItems queda.id seVa.id "Unido")
+      resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija sinActor u (UnirItems queda.id seVa.id "Unido")
       void resultado `shouldBe` Right ()
 
       Just guardado <- runDb $ fetchRepartija repartija.id
@@ -175,30 +184,30 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      marcada <- runDb $ marcarNoConsumio repartija.id otro
+      marcada <- runDb $ marcarNoConsumio sinActor repartija.id otro
       marcada.repartija.noConsumieron `shouldBe` [otro]
       gastos <- runDb $ fetchShallowPagos grupo.id
       fmap (.resumen.noConsumieronEnRepartija) gastos `shouldBe` [[otro]]
 
-      desmarcada <- runDb $ desmarcarNoConsumio repartija.id otro
+      desmarcada <- runDb $ desmarcarNoConsumio sinActor repartija.id otro
       desmarcada.repartija.noConsumieron `shouldBe` []
 
     it "reclamar un item borra la marca de que no consumió" $ \(RunDb runDb) -> do
       (grupo, _, otro) <- runDb grupoConDosParticipantes
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
-      _ <- runDb $ marcarNoConsumio repartija.id otro
+      _ <- runDb $ marcarNoConsumio sinActor repartija.id otro
 
-      reclamada <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid otro (primerItem repartija).id Nothing)
+      reclamada <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid otro (primerItem repartija).id Nothing)
       reclamada.repartija.noConsumieron `shouldBe` []
 
     it "editar el gasto conserva quiénes no consumieron" $ \(RunDb runDb) -> do
       (grupo, _, otro) <- runDb grupoConDosParticipantes
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
-      _ <- runDb $ marcarNoConsumio repartija.id otro
+      _ <- runDb $ marcarNoConsumio sinActor repartija.id otro
 
-      _ <- runDb $ savePago grupo.id pago
+      _ <- runDb $ savePago sinActor grupo.id pago
       Just guardada <- runDb $ fetchRepartija repartija.id
       guardada.repartija.noConsumieron `shouldBe` [otro]
       gastos <- runDb $ fetchShallowPagos grupo.id
@@ -216,7 +225,7 @@ spec =
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))
         `shouldReturn` [PagadoYConsumido{pagoId = pago.pagoId, pagado = 100, consumido = 0}]
 
-      _ <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
 
       -- Sin ninguna lectura por el medio, el cache ya refleja el claim.
       runDb (resumenCrudo pago.pagoId) `shouldNotReturn` Just sinCalcularCrudo
@@ -228,11 +237,11 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      repartijaConClaim <- runDb $ saveRepartijaClaim repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      repartijaConClaim <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))
         `shouldReturn` [PagadoYConsumido{pagoId = pago.pagoId, pagado = 100, consumido = 100}]
 
-      _ <- runDb $ deleteRepartijaClaim (primerClaim repartijaConClaim).id
+      _ <- runDb $ deleteRepartijaClaim sinActor (primerClaim repartijaConClaim).id
       -- Vuelve a ser inválido, y el cache lo dice ya mismo.
       runDb (resumenCrudo pago.pagoId) `shouldNotReturn` Just sinCalcularCrudo
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))
@@ -241,10 +250,10 @@ spec =
     it "netosDeGrupo suma lo mismo que recalcular todos los gastos" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
 
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
-      _ <- runDb $ savePago grupo.id $ gastoEntre USD 50 otro uno
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre USD 50 otro uno
       -- Un gasto inválido aporta lo que se sabe: lo pagado, sin nadie que lo deba.
-      _ <- runDb $ savePago grupo.id $ (gastoEntre ARS 70 uno otro){deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id $ (gastoEntre ARS 70 uno otro){deudores = distribucionVacia}
 
       desdeElCache <- runDb $ netosDeGrupo grupo.id
       desdeElCache
@@ -265,29 +274,29 @@ spec =
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
       -- 5.005 en una moneda de dos decimales.
       let demasiadoPreciso = mkMonto 3 5005
-      runDb (savePago grupo.id $ gastoEntre ARS demasiadoPreciso uno otro)
+      runDb (savePago sinActor grupo.id $ gastoEntre ARS demasiadoPreciso uno otro)
         `shouldThrow` (\(FatalError mensaje) -> "más precisión" `Text.isInfixOf` mensaje)
 
     it "un gasto invalido deja en el cache solo lo que se sabe" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
       runDb (contarFilasDe pago.pagoId) `shouldReturn` 2
 
-      _ <- runDb $ updatePago grupo.id pago.pagoId pago{deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id pago{deudores = distribucionVacia}
       runDb (contarFilasDe pago.pagoId) `shouldReturn` 1
       runDb (netosDeGrupo grupo.id) `shouldReturn` (netos [(uno, 100)] `enMoneda` ARS)
 
     it "borrar un gasto se lleva sus filas del cache" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
       runDb (contarFilasDe pago.pagoId) `shouldReturn` 2
 
-      runDb $ deletePago pago.pagoId
+      runDb $ deletePago sinActor grupo.id pago.pagoId
       runDb (contarFilasDe pago.pagoId) `shouldReturn` 0
 
     it "leer no toca los gastos que ya estan calculados" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
 
       antes <- runDb $ netosDeGrupo grupo.id
       _ <- runDb $ fetchShallowPagos grupo.id
@@ -299,7 +308,7 @@ spec =
     -- del blob, siguen siendo correctos.
     it "un resumen con formato viejo no rompe la lectura" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
 
       -- Un objeto cuyos campos son de otra forma. Tiene que ser un objeto: la
       -- columna está tipada como 'ResumenGuardado', y ese decoder degrada campo
@@ -318,7 +327,7 @@ spec =
 
     it "un resumen sin calcular se reporta igual" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
 
       runDb $ borrarResumen pago.pagoId
       gastos <- runDb $ fetchShallowPagos grupo.id
@@ -328,15 +337,15 @@ spec =
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 0, invalidos = 0}
 
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 1, invalidos = 0}
 
-      _ <- runDb $ savePago grupo.id $ (gastoEntre ARS 70 uno otro){deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id $ (gastoEntre ARS 70 uno otro){deudores = distribucionVacia}
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 2, invalidos = 1}
 
     it "un gasto sin calcular cuenta como invalido" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 1, invalidos = 0}
 
       -- Como queda tras la migración: sin resumen y sin filas.
@@ -350,7 +359,7 @@ spec =
     -- triángulo que muestra la lista.
     it "un resumen ilegible cuenta como invalido aunque tenga netos" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 1, invalidos = 0}
 
       runDb $ ensuciarResumen pago.pagoId $ Aeson.String "un formato que ya no existe"
@@ -360,15 +369,15 @@ spec =
     it "no cuenta los gastos de otro grupo" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
       (otroGrupo, unoDeAlla, otroDeAlla) <- runDb grupoConDosParticipantes
-      _ <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
-      _ <- runDb $ savePago otroGrupo.id $ (gastoEntre ARS 70 unoDeAlla otroDeAlla){deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
+      _ <- runDb $ savePago sinActor otroGrupo.id $ (gastoEntre ARS 70 unoDeAlla otroDeAlla){deudores = distribucionVacia}
 
       runDb (contarGastos grupo.id) `shouldReturn` ConteoDeGastos{total = 1, invalidos = 0}
       runDb (contarGastos otroGrupo.id) `shouldReturn` ConteoDeGastos{total = 1, invalidos = 1}
 
     it "lo pagado y consumido de un participante es solo lo suyo" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
 
       partes <- runDb $ fetchPagadoYConsumido grupo.id uno
       -- Con cero, no ausente: se guarda una fila por cada participante que
@@ -381,10 +390,10 @@ spec =
     it "leer filtrando por alguien que no participa no recalcula el gasto" $ \(RunDb runDb) -> do
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
       tercero <-
-        runDb (addParticipante grupo.id "tercero") >>= \case
+        runDb (addParticipante sinActor grupo.id "tercero") >>= \case
           Right participante -> pure $ ParticipanteId participante.id
           Left e -> panic (show e)
-      pago <- runDb $ savePago grupo.id $ gastoEntre ARS 100 uno otro
+      pago <- runDb $ savePago sinActor grupo.id $ gastoEntre ARS 100 uno otro
 
       -- Se ensucia el cache a mano: si la lectura lo recalculara, lo pisaría.
       runDb $ ensuciarPagadoYConsumido pago.pagoId
@@ -400,7 +409,7 @@ spec =
       (grupo, uno, otro) <- runDb grupoConDosParticipantes
       -- Un gasto inválido puede no dejar filas, así que "sin filas" por sí solo
       -- no puede significar "frío": lo que lo distingue es el resumen guardado.
-      _ <- runDb $ savePago grupo.id $ (gastoEntre ARS 100 uno otro){deudores = distribucionVacia}
+      _ <- runDb $ savePago sinActor grupo.id $ (gastoEntre ARS 100 uno otro){deudores = distribucionVacia}
 
       gastos <- runDb $ fetchShallowPagos grupo.id
       fmap esValido gastos `shouldBe` [False]
@@ -413,7 +422,7 @@ grupoConDosParticipantes :: Pg (Grupo, ParticipanteId, ParticipanteId)
 grupoConDosParticipantes = do
   grupo <- createGrupo "Test Grupo" "uno"
   otro <-
-    addParticipante grupo.id "otro" >>= \case
+    addParticipante sinActor grupo.id "otro" >>= \case
       Right participante -> pure $ ParticipanteId participante.id
       Left e -> panic (show e)
   pure (grupo, participanteDe grupo, otro)
@@ -511,7 +520,7 @@ ensuciarPagadoYConsumido pagoId =
 -- claimed.
 saveInvalidRepartijaPago :: Grupo -> Pg Pago
 saveInvalidRepartijaPago grupo =
-  savePago grupo.id $
+  savePago sinActor grupo.id $
     Pago
       { pagoId = nullUlid
       , monto = 100
@@ -531,7 +540,7 @@ saveInvalidRepartijaPago grupo =
 -- | Un gasto de $300 con una repartija de un item de $100 y $200 de propina.
 saveRepartijaPagoConPropina :: Grupo -> Pg Pago
 saveRepartijaPagoConPropina grupo =
-  savePago grupo.id $
+  savePago sinActor grupo.id $
     Pago
       { pagoId = nullUlid
       , monto = 300

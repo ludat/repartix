@@ -94,6 +94,7 @@ type Overlay
 type alias Context =
     { grupoId : ULID
     , participanteId : Maybe ULID
+    , participantePropio : Maybe ULID
     , path : Path.Path
     , origin : String
     , today : Date
@@ -108,6 +109,7 @@ context shared route =
     in
     { grupoId = grupoId
     , participanteId = Shared.currentParticipante shared grupoId
+    , participantePropio = Shared.participantePropio shared grupoId
     , path = route.path
     , origin = shared.origin
     , today = shared.today
@@ -273,7 +275,7 @@ enElFormulario ctx store msg model =
         ( Just edicion, Success grupo ) ->
             let
                 ( nuevaEdicion, eff ) =
-                    updateEdicion grupo.participantes msg edicion
+                    updateEdicion ctx.participantePropio grupo.participantes msg edicion
             in
             ( { model | edicion = Just nuevaEdicion }
             , Effect.batch
@@ -593,7 +595,7 @@ updateInterno ctx store msg model =
 
         ConfirmDelete ->
             ( { model | deleting = True }
-            , Effect.sendCmd <| Api.deleteGrupoByIdPagosByPagoId ctx.grupoId model.pagoId DeleteResponse
+            , Effect.sendCmd <| Api.deleteGrupoByIdPagosByPagoId ctx.participantePropio ctx.grupoId model.pagoId DeleteResponse
             )
 
         DeleteResponse (Ok _) ->
@@ -3189,8 +3191,8 @@ andThenUpdateResumenesFromForms originalModel ( model, oldEffects ) =
 popup —cancelar y la respuesta de guardar— los maneja `update`, que es el que
 sabe qué hacer con el popup entero.
 -}
-updateEdicion : List Participante -> Msg -> Edicion -> ( Edicion, Effect Msg )
-updateEdicion participantes msg model =
+updateEdicion : Maybe ULID -> List Participante -> Msg -> Edicion -> ( Edicion, Effect Msg )
+updateEdicion participantePropio participantes msg model =
     case msg of
         PagoForm Form.Submit ->
             case Form.getOutput model.pagoForm of
@@ -3203,10 +3205,10 @@ updateEdicion participantes msg model =
                     , Effect.sendCmd <|
                         case model.pagoId of
                             Just pagoId ->
-                                Api.putGrupoByIdPagosByPagoId model.grupoId pagoId pagoConClaims GuardadoPagoResponse
+                                Api.putGrupoByIdPagosByPagoId participantePropio model.grupoId pagoId pagoConClaims GuardadoPagoResponse
 
                             Nothing ->
-                                Api.postGrupoByIdPagos model.grupoId pagoConClaims GuardadoPagoResponse
+                                Api.postGrupoByIdPagos participantePropio model.grupoId pagoConClaims GuardadoPagoResponse
                     )
 
                 Nothing ->
@@ -3319,7 +3321,7 @@ updateEdicion participantes msg model =
                         |> andThenUpdateResumenesFromForms model
 
                 DeudoresSection ->
-                    updateEdicion participantes (PagoForm Form.Submit) model
+                    updateEdicion participantePropio participantes (PagoForm Form.Submit) model
 
         _ ->
             ( model, Effect.none )
