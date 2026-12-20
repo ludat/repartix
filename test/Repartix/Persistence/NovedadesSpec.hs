@@ -68,10 +68,10 @@ spec = do
     it "corta la cuenta en el tope" $ \(RunDb runDb) -> do
       user <- runDb $ createUser "yo@example.com" "Yo"
       (grupo, _, juan) <- runDb $ grupoDeUsuario user
-      forM_ [1 .. topeDeNovedades + 5] $ \n ->
+      forM_ [1 .. topeDeNovedadesDelDashboard + 5] $ \n ->
         runDb $ editarParticipante (actorDe juan) grupo.id juan.id ("Juan " <> show n) Nothing
       grupos <- runDb $ fetchGruposForUser user.id
-      fmap (.novedades) grupos `shouldBe` [topeDeNovedades]
+      fmap (.novedades) grupos `shouldBe` [topeDeNovedadesDelDashboard]
 
   describe "marcarEventosVistos" $ do
     it "no vuelve atrás si se marca un evento anterior" $ \(RunDb runDb) -> do

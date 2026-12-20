@@ -91,6 +91,7 @@ module Repartix.Persistence (
   fetchNovedades,
   marcarEventosVistos,
   topeDeNovedades,
+  topeDeNovedadesDelDashboard,
   fetchParticipanteDelGrupo,
 ) where
 
@@ -105,6 +106,7 @@ import Database.Beam as Beam
 import Database.Beam.Backend.SQL (BeamSqlBackendCanSerialize)
 import Database.Beam.Postgres hiding (Pg)
 import Database.Beam.Postgres.Full hiding (insert)
+import Database.Beam.Query.Internal (QNested, rewriteThread)
 import Database.PostgreSQL.Simple (Only (..), SqlError, execute, query)
 import Katip (KatipContext)
 import OpenTelemetry.Trace.Core qualified as Otel
@@ -2259,6 +2261,9 @@ eventoDesdeFila fila =
 topeDeNovedades :: Int
 topeDeNovedades = 100
 
+topeDeNovedadesDelDashboard :: Int
+topeDeNovedadesDelDashboard = 11
+
 fetchNovedades :: ULID -> ULID -> Pg E.Novedades
 fetchNovedades grupoId participanteId = do
   ultimoVisto <-
@@ -2293,12 +2298,23 @@ novedadesDeUsuario userId = do
       participante <- all_ db.participantes
       guard_ (participante.user ==. UserId (val_ (Just userId)))
       visto <- leftJoin_ (all_ db.eventos_vistos) (\v -> v.participante ==. ParticipanteId participante.id)
-      e <- all_ db.eventos_grupo
-      guard_ (e.grupo ==. participante.grupo)
-      guard_ (maybe_ (val_ True) (e.id >.) visto.ultimo_evento_id)
-      guard_ (isNothing_ e.actor_participante_id ||. e.actor_participante_id /=. just_ participante.id)
-      pure (participante.grupo, e.id)
-  pure $ Map.fromList [(grupoId, min topeDeNovedades (fromIntegral cantidad)) | (GrupoId grupoId, cantidad) <- filas]
+      let GrupoId grupoId = participante.grupo
+      eventoId <- lateral_ (grupoId, participante.id, visto.ultimo_evento_id) eventosSinVer
+      pure (grupoId, eventoId)
+  pure $ Map.fromList [(grupoId, fromIntegral cantidad) | (grupoId, cantidad) <- filas]
+
+eventosSinVer ::
+  forall s.
+  (QExpr Postgres s ULID, QExpr Postgres s ULID, QExpr Postgres s (Maybe ULID))
+  -> Q Postgres RepartixDb s (QExpr Postgres s ULID)
+eventosSinVer correlacion =
+  limit_ (fromIntegral topeDeNovedadesDelDashboard) $ do
+    let (grupoId, participanteId, ultimoVisto) = rewriteThread (Proxy @(QNested s)) correlacion
+    e <- all_ db.eventos_grupo
+    guard_ (e.grupo ==. GrupoId grupoId)
+    guard_ (e.id >. fromMaybe_ (val_ nullUlid) ultimoVisto)
+    guard_ (isNothing_ e.actor_participante_id ||. e.actor_participante_id /=. just_ participanteId)
+    pure e.id
 
 marcarEventosVistos :: ULID -> ULID -> Pg ()
 marcarEventosVistos participanteId eventoId =

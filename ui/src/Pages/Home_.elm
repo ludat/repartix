@@ -321,7 +321,7 @@ viewMisGruposItem grupo =
         , Path.href <| Path.Grupos_Id_ { id = grupo.id }
         , Telemetry.click "home.open_grupo"
         ]
-        [ span [] [ text grupo.nombre, BadgeDeNovedades.view grupo.novedades ]
+        [ span [] [ text grupo.nombre, BadgeDeNovedades.view 11 grupo.novedades ]
         , div [ class "small text-end" ] (viewEstado grupo)
         ]
 

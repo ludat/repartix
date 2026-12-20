@@ -1194,7 +1194,7 @@ viewTabNav currentPath novedades grupo =
             { active = currentPath == Path.Grupos_GrupoId__Historial { grupoId = grupo.id }
             , attrs = [ Path.href <| Path.Grupos_GrupoId__Historial { grupoId = grupo.id }, Telemetry.click "nav_tabs.historial" ]
             }
-            [ text "Historial", BadgeDeNovedades.view novedades ]
+            [ text "Historial", BadgeDeNovedades.view 100 novedades ]
         , Bs.navTab
             { active = currentPath == Path.Grupos_GrupoId__Settings { grupoId = grupo.id }
             , attrs = [ Path.href <| Path.Grupos_GrupoId__Settings { grupoId = grupo.id }, Telemetry.click "nav_tabs.settings" ]
@@ -1290,7 +1290,7 @@ viewBottomNav currentPath novedades share grupo =
                         ]
                         [ i [ class "bi bi-clock-history me-2" ] []
                         , text "Historial"
-                        , BadgeDeNovedades.view novedades
+                        , BadgeDeNovedades.view 100 novedades
                         ]
                     ]
                 , li []
