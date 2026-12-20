@@ -47,6 +47,7 @@ type alias Model =
     , siguiente : Maybe ULID
     , pedido : WebData ()
     , vistoAlEntrar : VistoAlEntrar
+    , marcado : Bool
     }
 
 
@@ -63,6 +64,7 @@ init grupoId participantePropio store =
       , eventos = []
       , siguiente = Nothing
       , pedido = Loading
+      , marcado = False
       , vistoAlEntrar =
             case participantePropio of
                 Just _ ->
@@ -113,7 +115,18 @@ update msg model =
             ( { model | pedido = Failure error }, Effect.none )
 
         NovedadesRecibidas (Ok novedades) ->
-            marcarLoVisto { model | vistoAlEntrar = VioHasta novedades.ultimoVisto }
+            let
+                ( marcado, efecto ) =
+                    marcarLoVisto { model | vistoAlEntrar = VioHasta novedades.ultimoVisto }
+            in
+            ( marcado
+            , Effect.batch
+                [ model.participantePropio
+                    |> Maybe.map (\participanteId -> Store.setNovedades model.grupoId participanteId novedades)
+                    |> Maybe.withDefault Effect.none
+                , efecto
+                ]
+            )
 
         NovedadesRecibidas (Err _) ->
             ( { model | vistoAlEntrar = SinParticipante }, Effect.none )
@@ -134,8 +147,8 @@ marcarLoVisto : Model -> ( Model, Effect Msg )
 marcarLoVisto model =
     case ( model.participantePropio, model.vistoAlEntrar, List.head model.eventos ) of
         ( Just participanteId, VioHasta visto, Just ultimo ) ->
-            if Just ultimo.id /= visto && esPosterior visto ultimo then
-                ( model, Store.marcarVisto model.grupoId participanteId ultimo.id )
+            if not model.marcado && Just ultimo.id /= visto && esPosterior visto ultimo then
+                ( { model | marcado = True }, Store.marcarVisto model.grupoId participanteId ultimo.id )
 
             else
                 ( model, Effect.none )

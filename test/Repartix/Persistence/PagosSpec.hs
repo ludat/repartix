@@ -25,6 +25,7 @@ import Repartix.Participante (Participante (..), ParticipanteId (..))
 import Repartix.Persistence
 import Repartix.Persistence.Schema qualified as Schema
 import Repartix.Persistence.SpecHook
+import Repartix.Persistence.Ubicar (enRepartija, enRepartijaDelClaim)
 import Repartix.Repartija
 import Repartix.TestUtils (netos)
 import Repartix.ULID (ULID)
@@ -68,7 +69,7 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       claimsBefore <- runDb countAllClaims
       claimsBefore `shouldBe` 1
 
@@ -103,7 +104,7 @@ spec =
       -- Claiming the whole item makes the montos add up. Saving the claim must
       -- update the stored flag on its own, since the resumen no longer recomputes
       -- validity on read.
-      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       shallowAfter <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowAfter `shouldBe` [True]
 
@@ -112,11 +113,11 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      repartijaConClaim <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      repartijaConClaim <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       shallowValid <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowValid `shouldBe` [True]
 
-      repartijaSinClaim <- runDb $ deleteRepartijaClaim sinActor (primerClaim repartijaConClaim).id
+      repartijaSinClaim <- runDb $ enRepartijaDelClaim (primerClaim repartijaConClaim).id (deleteRepartijaClaim sinActor)
       repartijaSinClaim.repartija.claims `shouldBe` []
       shallowInvalid <- runDb $ fetchShallowPagos grupo.id
       fmap esValido shallowInvalid `shouldBe` [False]
@@ -126,7 +127,7 @@ spec =
       pago <- runDb $ saveRepartijaPagoConPropina grupo
       let repartija = repartijaDe pago
           item = primerItem repartija
-      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) item.id Nothing)
+      _ <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) item.id Nothing)
 
       resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija sinActor u (AgregarUnidades item.id 1)
       fmap (.repartija.extra) resultado `shouldBe` Right 100
@@ -170,7 +171,7 @@ spec =
       (queda, seVa) <- case repartija.items of
         [a, b] -> pure (a, b)
         _ -> panic "esperaba dos items"
-      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) seVa.id (Just 2))
+      _ <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) seVa.id (Just 2))
 
       resultado <- runDb $ enLaRepartija repartija.id $ \u -> aplicarAccionDeRepartija sinActor u (UnirItems queda.id seVa.id "Unido")
       void resultado `shouldBe` Right ()
@@ -184,28 +185,28 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      marcada <- runDb $ marcarNoConsumio sinActor repartija.id otro
+      marcada <- runDb $ enRepartija repartija.id $ \u -> marcarNoConsumio sinActor u otro
       marcada.repartija.noConsumieron `shouldBe` [otro]
       gastos <- runDb $ fetchShallowPagos grupo.id
       fmap (.resumen.noConsumieronEnRepartija) gastos `shouldBe` [[otro]]
 
-      desmarcada <- runDb $ desmarcarNoConsumio sinActor repartija.id otro
+      desmarcada <- runDb $ enRepartija repartija.id $ \u -> desmarcarNoConsumio sinActor u otro
       desmarcada.repartija.noConsumieron `shouldBe` []
 
     it "reclamar un item borra la marca de que no consumió" $ \(RunDb runDb) -> do
       (grupo, _, otro) <- runDb grupoConDosParticipantes
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
-      _ <- runDb $ marcarNoConsumio sinActor repartija.id otro
+      _ <- runDb $ enRepartija repartija.id $ \u -> marcarNoConsumio sinActor u otro
 
-      reclamada <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid otro (primerItem repartija).id Nothing)
+      reclamada <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid otro (primerItem repartija).id Nothing)
       reclamada.repartija.noConsumieron `shouldBe` []
 
     it "editar el gasto conserva quiénes no consumieron" $ \(RunDb runDb) -> do
       (grupo, _, otro) <- runDb grupoConDosParticipantes
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
-      _ <- runDb $ marcarNoConsumio sinActor repartija.id otro
+      _ <- runDb $ enRepartija repartija.id $ \u -> marcarNoConsumio sinActor u otro
 
       _ <- runDb $ savePago sinActor grupo.id pago
       Just guardada <- runDb $ fetchRepartija repartija.id
@@ -225,7 +226,7 @@ spec =
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))
         `shouldReturn` [PagadoYConsumido{pagoId = pago.pagoId, pagado = 100, consumido = 0}]
 
-      _ <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      _ <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
 
       -- Sin ninguna lectura por el medio, el cache ya refleja el claim.
       runDb (resumenCrudo pago.pagoId) `shouldNotReturn` Just sinCalcularCrudo
@@ -237,11 +238,11 @@ spec =
       pago <- runDb $ saveInvalidRepartijaPago grupo
       let repartija = repartijaDe pago
 
-      repartijaConClaim <- runDb $ saveRepartijaClaim sinActor repartija.id (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
+      repartijaConClaim <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (participanteDe grupo) (primerItem repartija).id Nothing)
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))
         `shouldReturn` [PagadoYConsumido{pagoId = pago.pagoId, pagado = 100, consumido = 100}]
 
-      _ <- runDb $ deleteRepartijaClaim sinActor (primerClaim repartijaConClaim).id
+      _ <- runDb $ enRepartijaDelClaim (primerClaim repartijaConClaim).id (deleteRepartijaClaim sinActor)
       -- Vuelve a ser inválido, y el cache lo dice ya mismo.
       runDb (resumenCrudo pago.pagoId) `shouldNotReturn` Just sinCalcularCrudo
       runDb (fetchPagadoYConsumido grupo.id (participanteDe grupo))

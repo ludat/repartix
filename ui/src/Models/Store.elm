@@ -1,4 +1,4 @@
-module Models.Store exposing (empty, ensureGrupo, ensureNovedades, ensurePagadoYConsumido, ensurePagos, ensureResumen, ensureTransferencias, getGrupo, getNovedades, getPagadoYConsumido, getPago, getPagos, getRepartija, getResumen, getTransferencias, invalidatePagos, invalidateResumen, marcarVisto, refreshGrupo, refreshNovedades, refreshPagadoYConsumido, refreshPago, refreshPagos, refreshRepartija, refreshResumen, refreshTransferencias, removeTransferencia, setGrupo, setPago, setTransferencia, update, updateRepartijaForFrontend)
+module Models.Store exposing (empty, ensureGrupo, ensureNovedades, ensurePagadoYConsumido, ensurePagos, ensureResumen, ensureTransferencias, getGrupo, getNovedades, getPagadoYConsumido, getPago, getPagos, getRepartija, getResumen, getTransferencias, invalidatePagos, invalidateResumen, marcarVisto, refreshGrupo, refreshNovedades, refreshPagadoYConsumido, refreshPago, refreshPagos, refreshRepartija, refreshResumen, refreshTransferencias, removeTransferencia, setGrupo, setNovedades, setPago, setTransferencia, update, updateRepartijaForFrontend)
 
 import Dict exposing (Dict)
 import Effect exposing (Effect)
@@ -510,3 +510,8 @@ getNovedades grupoId participanteId store =
     store.novedades
         |> Dict.get ( grupoId, participanteId )
         |> Maybe.withDefault NotAsked
+
+
+setNovedades : ULID -> ULID -> Novedades -> Effect msg
+setNovedades grupoId participanteId novedades =
+    Effect.sendStoreMsg <| NovedadesFetched grupoId participanteId (Success novedades)

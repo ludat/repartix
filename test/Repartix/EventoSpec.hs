@@ -186,7 +186,7 @@ spec = do
 
   describe "edicionDeRepartija" $ do
     let aplicar accion = either (panic . show) identity (aplicarAccionDeRepartija (fakeUlid 33) accion repartija)
-        edicion accion = (edicionDeRepartija (fakeUlid 33) pago pago repartija (aplicar accion) accion).accion
+        edicion accion = (edicionDeRepartija (fakeUlid 33) pago [] repartija (aplicar accion) accion).accion
 
     it "busca los items existentes por nombre" $
       edicion (AgregarUnidades (fakeUlid 31) 2)

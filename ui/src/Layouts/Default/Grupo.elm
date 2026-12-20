@@ -129,9 +129,13 @@ init transferenciaCtx route =
         [ Effect.map PagoModalMsg modalEffect
         , Effect.map TransferenciaModalMsg transferenciaEffect
         , Store.ensureTransferencias transferenciaCtx.grupoId
-        , transferenciaCtx.participantePropio
-            |> Maybe.map (\participanteId -> Store.ensureNovedades transferenciaCtx.grupoId participanteId transferenciaCtx.store)
-            |> Maybe.withDefault Effect.none
+        , if esHistorial route.path then
+            Effect.none
+
+          else
+            transferenciaCtx.participantePropio
+                |> Maybe.map (\participanteId -> Store.ensureNovedades transferenciaCtx.grupoId participanteId transferenciaCtx.store)
+                |> Maybe.withDefault Effect.none
         ]
     )
 

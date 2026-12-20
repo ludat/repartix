@@ -44,47 +44,32 @@ handleRepartijaGet repartijaId = do
 handleRepartijaClaimPut :: Maybe User -> Maybe ULID -> ULID -> RepartijaClaim -> AppHandler RepartijaForFrontend
 handleRepartijaClaimPut sesion declarado repartijaId repartijaClaim =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (saveRepartijaClaim (actorDe sesion declarado) repartijaId repartijaClaim)
+    ( enRepartija (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        saveRepartijaClaim (actorDe sesion declarado) ubicacion repartijaClaim
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
 handleRepartijaClaimDelete :: Maybe User -> Maybe ULID -> ULID -> AppHandler RepartijaForFrontend
 handleRepartijaClaimDelete sesion declarado claimId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromClaim claimId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId -> Just <$> withGrupoDescongelado grupoId (deleteRepartijaClaim (actorDe sesion declarado) claimId)
+    ( enRepartija (fetchUbicacionDeClaim claimId) $ \ubicacion ->
+        deleteRepartijaClaim (actorDe sesion declarado) ubicacion claimId
     )
     & orElseNoEncontradoONoEditable "Claim no encontrado"
 
 handleRepartijaNoConsumioPut :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler RepartijaForFrontend
 handleRepartijaNoConsumioPut sesion declarado repartijaId participanteId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (marcarNoConsumio (actorDe sesion declarado) repartijaId (ParticipanteId participanteId))
+    ( enRepartija (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        marcarNoConsumio (actorDe sesion declarado) ubicacion (ParticipanteId participanteId)
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
 handleRepartijaNoConsumioDelete :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler RepartijaForFrontend
 handleRepartijaNoConsumioDelete sesion declarado repartijaId participanteId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (desmarcarNoConsumio (actorDe sesion declarado) repartijaId (ParticipanteId participanteId))
+    ( enRepartija (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        desmarcarNoConsumio (actorDe sesion declarado) ubicacion (ParticipanteId participanteId)
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
@@ -101,15 +86,18 @@ handleRepartijaAccionPreview pedido = do
 handleRepartijaAccion :: Maybe User -> Maybe ULID -> ULID -> AccionDeRepartija -> AppHandler ResultadoAccionDeRepartija
 handleRepartijaAccion sesion declarado repartijaId accion =
   runBeamWrite
-    ( do
-        maybeUbicacion <- fetchUbicacionDeRepartija repartijaId
-        case maybeUbicacion of
-          Nothing -> pure Nothing
-          Just ubicacion ->
-            Just <$> withGrupoDescongelado ubicacion.grupoId (aplicarAccionDeRepartija (actorDe sesion declarado) ubicacion accion)
+    ( enRepartija (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        aplicarAccionDeRepartija (actorDe sesion declarado) ubicacion accion
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
     <&> either AccionDeRepartijaRechazada AccionDeRepartijaAceptada
+
+enRepartija ::
+  Pg (Maybe UbicacionDeRepartija)
+  -> (UbicacionDeRepartija -> Pg a)
+  -> Pg (Maybe (Either GrupoNoEditable a))
+enRepartija ubicar accion =
+  ubicar >>= traverse (\ubicacion -> withGrupoDescongelado ubicacion.grupoId (accion ubicacion))
 
 orElseNoEncontradoONoEditable ::
   Text -> AppHandler (Maybe (Either GrupoNoEditable a)) -> AppHandler a

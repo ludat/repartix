@@ -604,6 +604,7 @@ test-suite spec
       Repartix.Persistence.SpecHook
       Repartix.Persistence.TasasDeCambioSpec
       Repartix.Persistence.TransferenciasSpec
+      Repartix.Persistence.Ubicar
       Repartix.RepartijaSpec
       Repartix.ResumenGuardadoSpec
       Repartix.TasaDeCambioSpec

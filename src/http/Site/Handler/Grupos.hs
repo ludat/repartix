@@ -26,7 +26,7 @@ import Servant
 
 import Preludat
 import Repartix
-import Repartix.Evento (Novedades, PaginaDeEventos)
+import Repartix.Evento (Novedades, PaginaDeEventos (..))
 import Repartix.Persistence (
   CongelamientoRechazado (..),
   ConteoDeGastos (..),
@@ -46,7 +46,6 @@ import Repartix.Persistence (
   fetchGruposForUser,
   fetchNombresDeGrupos,
   fetchNovedades,
-  fetchParticipanteDelGrupo,
   fetchTransferencias,
   guardarTasasDeCambio,
   marcarEventosVistos,
@@ -226,21 +225,26 @@ handleGuardarTasasDeCambio sesion declarado grupoId moneda tasas = do
     `orElse` throwGrupoNoEditable
 
 handleGetEventos :: ULID -> Maybe ULID -> AppHandler PaginaDeEventos
-handleGetEventos grupoId antesDe = do
-  existe <- runBeamFastRead $ existeGrupo grupoId
-  unless existe $ throwJsonError err404 "Grupo no encontrado"
-  runBeamFastRead $ fetchEventos grupoId antesDe
+handleGetEventos grupoId antesDe =
+  runBeamFastRead
+    ( do
+        pagina <- fetchEventos grupoId antesDe
+        if null pagina.eventos
+          then (pagina <$) . guard <$> existeGrupo grupoId
+          else pure (Just pagina)
+    )
+    `orElseMay` throwJsonError err404 "Grupo no encontrado"
 
 handleGetNovedades :: ULID -> ULID -> AppHandler Novedades
-handleGetNovedades grupoId participanteId = do
-  participante <- runBeamFastRead $ fetchParticipanteDelGrupo grupoId participanteId
-  when (isNothing participante) $ throwJsonError err404 "Participante no encontrado"
-  runBeamFastRead $ fetchNovedades grupoId participanteId
+handleGetNovedades grupoId participanteId =
+  runBeamFastRead (fetchNovedades grupoId participanteId)
+    `orElseMay` throwJsonError err404 "Participante no encontrado"
 
 handleMarcarVisto :: ULID -> ULID -> ULID -> AppHandler Novedades
-handleMarcarVisto grupoId participanteId eventoId = do
-  participante <- runBeamFastRead $ fetchParticipanteDelGrupo grupoId participanteId
-  when (isNothing participante) $ throwJsonError err404 "Participante no encontrado"
-  runBeamWrite $ do
-    marcarEventosVistos participanteId eventoId
-    fetchNovedades grupoId participanteId
+handleMarcarVisto grupoId participanteId eventoId =
+  runBeamWrite
+    ( do
+        marcarEventosVistos grupoId participanteId eventoId
+        fetchNovedades grupoId participanteId
+    )
+    `orElseMay` throwJsonError err404 "Participante no encontrado"

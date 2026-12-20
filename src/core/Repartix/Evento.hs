@@ -581,8 +581,8 @@ edicionDeTransferencia vieja nueva =
 -- Los items que ya estaban se buscan en @antes@ (el que se reparte o se une
 -- desaparece en @despues@); el que la acción crea, y el nombre del unido, en
 -- @despues@, donde el nombre ya está limpio.
-edicionDeRepartija :: ULID -> Pago -> Pago -> Repartija -> Repartija -> AccionDeRepartija -> EdicionDeRepartija
-edicionDeRepartija nuevoItemId pago pagoDespues antes despues accion =
+edicionDeRepartija :: ULID -> Pago -> [CambioDeReparto] -> Repartija -> Repartija -> AccionDeRepartija -> EdicionDeRepartija
+edicionDeRepartija nuevoItemId pago reparto antes despues accion =
   EdicionDeRepartija
     { pago = refPago pago
     , accion = case accion of
@@ -593,7 +593,7 @@ edicionDeRepartija nuevoItemId pago pagoDespues antes despues accion =
         AgregarItem _ monto cantidad -> ItemAgregado (deDespues nuevoItemId) monto cantidad
         UnirItems itemId otroId _ ->
           ItemsUnidos (deAntes itemId) (deAntes otroId) (deDespues itemId).nombre
-    , reparto = cambiosDeReparto (repartoDePago pago) (repartoDePago pagoDespues)
+    , reparto
     }
   where
     deAntes = buscarEn antes
