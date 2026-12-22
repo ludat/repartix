@@ -148,8 +148,8 @@ correrVueltaDeClaims telemetry connA connB escenario = do
   takeMVar listoA
   takeMVar listoB
 
-  desdeCache <- conTransaccionDeLecturaRapida telemetry connA $ netosDeGrupo escenario.grupoId
-  recalculado <- conTransaccionDeLecturaRapida telemetry connA $ do
+  desdeCache <- conTransaccionDeLecturaRapida (contextoPg telemetry) connA $ netosDeGrupo escenario.grupoId
+  recalculado <- conTransaccionDeLecturaRapida (contextoPg telemetry) connA $ do
     pago <- fetchPago escenario.grupoId escenario.pagoId
     pure $ M.calcularNetosPago pago
   pure (desdeCache, recalculado)
@@ -180,7 +180,7 @@ correrVueltaDeGuardarYClaim telemetry connA connB escenario = do
 
   -- El gasto como lo tiene el front antes de mandar la edición. Los claims no
   -- viajan con él, así que da igual cuáles trae: 'savePago' los relee.
-  pago <- conTransaccionDeLecturaRapida telemetry connA $ fetchPago escenario.grupoId escenario.pagoId
+  pago <- conTransaccionDeLecturaRapida (contextoPg telemetry) connA $ fetchPago escenario.grupoId escenario.pagoId
 
   listoA <- newEmptyMVar
   listoB <- newEmptyMVar
@@ -189,8 +189,8 @@ correrVueltaDeGuardarYClaim telemetry connA connB escenario = do
   takeMVar listoA
   takeMVar listoB
 
-  desdeCache <- conTransaccionDeLecturaRapida telemetry connA $ netosDeGrupo escenario.grupoId
-  recalculado <- conTransaccionDeLecturaRapida telemetry connA $ do
+  desdeCache <- conTransaccionDeLecturaRapida (contextoPg telemetry) connA $ netosDeGrupo escenario.grupoId
+  recalculado <- conTransaccionDeLecturaRapida (contextoPg telemetry) connA $ do
     guardado <- fetchPago escenario.grupoId escenario.pagoId
     pure $ M.calcularNetosPago guardado
   pure (desdeCache, recalculado)
@@ -199,14 +199,14 @@ correrVueltaDeGuardarYClaim telemetry connA connB escenario = do
 -- con un cambio que no toca el reparto.
 reguardar :: Telemetry -> Connection -> ULID -> M.Pago -> IO ()
 reguardar telemetry conn unGrupoId pago =
-  conTransaccionDeEscritura telemetry conn
+  conTransaccionDeEscritura (contextoPg telemetry) conn
     $ void
     $ savePago sinActor unGrupoId pago{M.nombre = "Cena editada"}
 
 -- | Una transacción como la del handler: reclamar un item.
 reclamar :: Telemetry -> Connection -> ULID -> ULID -> M.ParticipanteId -> IO ()
 reclamar telemetry conn unaRepartijaId unItemId participante =
-  conTransaccionDeEscritura telemetry conn
+  conTransaccionDeEscritura (contextoPg telemetry) conn
     $ void
     $ enRepartija unaRepartijaId
     $ \u -> saveRepartijaClaim sinActor u (M.RepartijaClaim nullUlid participante unItemId Nothing)
@@ -214,7 +214,7 @@ reclamar telemetry conn unaRepartijaId unItemId participante =
 -- | Vuelve al estado sin claims, con el cache al día.
 limpiarClaims :: Telemetry -> Connection -> Escenario -> IO ()
 limpiarClaims telemetry conn escenario =
-  conTransaccionDeEscritura telemetry conn $ do
+  conTransaccionDeEscritura (contextoPg telemetry) conn $ do
     runDelete
       $ delete
         db.repartija_claims
@@ -225,7 +225,7 @@ limpiarClaims telemetry conn escenario =
     void $ recalcularResumenGasto escenario.grupoId escenario.pagoId
 
 prepararEscenario :: Telemetry -> Connection -> IO Escenario
-prepararEscenario telemetry conn = conTransaccionDeEscritura telemetry conn $ do
+prepararEscenario telemetry conn = conTransaccionDeEscritura (contextoPg telemetry) conn $ do
   grupo <- createGrupo "Concurrencia" "uno"
   otro <-
     addParticipante sinActor grupo.id "otro" >>= \case

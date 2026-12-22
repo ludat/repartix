@@ -10,16 +10,19 @@ module Site.Types (
 import Control.Monad.Reader
 import Crypto.JWT (JWK)
 import Data.Pool
+import Data.Time (UTCTime)
 import Database.Beam.Postgres qualified as Beam
 import Katip qualified
 import OpenTelemetry.Trace.Core qualified as Otel
 import Servant
 
 import Preludat
+import Repartix.FechaActual (MonadFechaActual (..))
 import Repartix.Persistence qualified as Persistence
 import Repartix.Receipts
 import Repartix.Telemetry (Telemetry (..))
 import Repartix.Telemetry qualified as Telemetry
+import Repartix.ULID (MonadGenerarULID (..), ULID)
 import Site.Frontend (FrontendShell)
 import Site.Mailer (Mailer)
 
@@ -39,8 +42,10 @@ data App = App
   -- frontend to serve (a backend run on its own in dev).
   , telemetry :: Telemetry
   -- ^ Los providers y el estado de logging de Katip, todo junto: es lo que hace
-  -- que las instancias de abajo sean cirugía sobre un solo campo, y lo único que
-  -- hay que pasarle a 'Persistence.conTransaccionDeEscritura'.
+  -- que las instancias de abajo sean cirugía sobre un solo campo.
+  , fechaActual :: IO UTCTime
+  , nuevoULID :: IO ULID
+  , espiaDeQueries :: Maybe Persistence.EspiaDeQueries
   }
 
 instance Telemetry.HasTelemetry App where
@@ -60,19 +65,31 @@ newtype AppHandler a = AppHandler {runAppHandler :: ReaderT App Servant.Handler 
     (Katip.Katip, Katip.KatipContext, Telemetry.MonadTracer)
     via (Telemetry.ViaTelemetry (ReaderT App Servant.Handler))
 
+instance MonadFechaActual AppHandler where
+  conseguirFechaActual = asks (.fechaActual) >>= liftIO
+
+instance MonadGenerarULID AppHandler where
+  generarULID = asks (.nuevoULID) >>= liftIO
+
 instance Persistence.MonadPg AppHandler where
-  runBeamWrite dbAction = conUnaConexionDelPool $ \telemetry conn ->
-    Persistence.conTransaccionDeEscritura telemetry conn dbAction
+  runBeamWrite dbAction = conUnaConexionDelPool $ \contexto conn ->
+    Persistence.conTransaccionDeEscritura contexto conn dbAction
 
-  runBeamFastRead dbAction = conUnaConexionDelPool $ \telemetry conn ->
-    Persistence.conTransaccionDeLecturaRapida telemetry conn dbAction
+  runBeamFastRead dbAction = conUnaConexionDelPool $ \contexto conn ->
+    Persistence.conTransaccionDeLecturaRapida contexto conn dbAction
 
-conUnaConexionDelPool :: (Telemetry -> Beam.Connection -> IO a) -> AppHandler a
+conUnaConexionDelPool :: (Persistence.ContextoPg -> Beam.Connection -> IO a) -> AppHandler a
 conUnaConexionDelPool accion = do
   app <- ask
   liftIO
     $ Persistence.conConexionDelPool app.telemetry app.beamConnectionPool
-    $ accion app.telemetry
+    $ accion
+      Persistence.ContextoPg
+        { telemetry = app.telemetry
+        , fechaActual = app.fechaActual
+        , nuevoULID = app.nuevoULID
+        , espia = app.espiaDeQueries
+        }
 
 instance Telemetry.MonadTelemetry AppHandler where
   inSpan' name action = do

@@ -26,6 +26,7 @@ import Repartix.Persistence (
   Pg,
   conConexionDelPool,
   conTransaccionDeLecturaRapida,
+  contextoPg,
   correrEnLaTransaccionDeAfuera,
   fetchGrupo,
   makePool,
@@ -90,7 +91,7 @@ spec = around conConexion $ do
   describe "MonadTelemetry Pg" $ do
     it "exporta el span con las queries que corrieron adentro" $ \(telemetry, _pool, conn) -> do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
-      correrEnLaTransaccionDeAfuera conMemoria conn $ Telemetry.inSpan "adentro" unaQuery
+      correrEnLaTransaccionDeAfuera (contextoPg conMemoria) conn $ Telemetry.inSpan "adentro" unaQuery
 
       leerSpans >>= \case
         [span] -> do
@@ -105,7 +106,7 @@ spec = around conConexion $ do
     -- hubiera quedado activo, o de nada.
     it "la transacción abre su propio span, con las queries adentro" $ \(telemetry, _pool, conn) -> do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
-      conTransaccionDeLecturaRapida conMemoria conn unaQuery
+      conTransaccionDeLecturaRapida (contextoPg conMemoria) conn unaQuery
 
       leerSpans >>= \case
         [span] -> do
@@ -121,7 +122,7 @@ spec = around conConexion $ do
     -- solo una query de verdad prueba que cada fila leída pasa por ahí.
     it "anota cuántas filas devolvió cada query y el total" $ \(telemetry, _pool, conn) -> do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
-      conTransaccionDeLecturaRapida conMemoria conn $ do
+      conTransaccionDeLecturaRapida (contextoPg conMemoria) conn $ do
         -- Tres filas sin necesitar datos: un VALUES de tres enteros.
         _ <- runSelectReturningList $ select $ values_ (as_ @Int32 (val_ 1) :| [as_ @Int32 (val_ 2), as_ @Int32 (val_ 3)])
         -- Y una que no encuentra nada.
@@ -139,7 +140,7 @@ spec = around conConexion $ do
 
     it "anota la query entera sin los valores" $ \(telemetry, _pool, conn) -> do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
-      conTransaccionDeLecturaRapida conMemoria conn $ do
+      conTransaccionDeLecturaRapida (contextoPg conMemoria) conn $ do
         _ <- runSelectReturningList $ select $ pure (as_ @Text (val_ "lucas@ejemplo.com"))
         pure ()
 
@@ -159,7 +160,7 @@ spec = around conConexion $ do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
       traceDeAfuera <-
         Otel.inSpan' conMemoria.tracer "afuera" Otel.defaultSpanArguments $ \afuera -> do
-          correrEnLaTransaccionDeAfuera conMemoria conn $ Telemetry.inSpan "adentro" unaQuery
+          correrEnLaTransaccionDeAfuera (contextoPg conMemoria) conn $ Telemetry.inSpan "adentro" unaQuery
           (.traceId) <$> Otel.getSpanContext afuera
 
       spans <- leerSpans
@@ -172,7 +173,7 @@ spec = around conConexion $ do
       (conMemoria, leerSpans) <- conSpansEnMemoria telemetry
       resultado <-
         try @SomeException $
-          correrEnLaTransaccionDeAfuera conMemoria conn $
+          correrEnLaTransaccionDeAfuera (contextoPg conMemoria) conn $
             Telemetry.inSpan "explota" (unaQuery >> liftIO (throwIO (ErrorCall "boom")) :: Pg ())
 
       resultado `shouldSatisfy` isLeft

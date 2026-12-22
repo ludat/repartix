@@ -19,6 +19,7 @@ library
       Repartix.Deudas
       Repartix.Email
       Repartix.Evento
+      Repartix.FechaActual
       Repartix.Moneda
       Repartix.Monto
       Repartix.Netos
@@ -594,6 +595,7 @@ test-suite spec
       Repartix.DeudasSpec
       Repartix.EstabilidadSpec
       Repartix.EventoSpec
+      Repartix.FechaActualSpec
       Repartix.MonedaSpec
       Repartix.Persistence.EventosDeOperacionesSpec
       Repartix.Persistence.EventosSpec
@@ -611,8 +613,10 @@ test-suite spec
       Repartix.Telemetry.QueryTracingSpec
       Repartix.Telemetry.ScribeSpec
       Repartix.TelemetrySpec
+      Repartix.ULIDSpec
       RepartixSpec
       Site.AuthSpec
+      Site.EndpointsSpec
       Site.FrontendSpec
       Site.Handler.InboundEmailSpec
       Site.TelemetrySpec

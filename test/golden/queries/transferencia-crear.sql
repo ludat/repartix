@@ -1,0 +1,4 @@
+-- db.write
+SELECT "t0"."congelado_at" AS "res0" FROM "grupos" AS "t0" WHERE ("t0"."id") = ('01KDVDNA000000000000000001');
+INSERT INTO "transferencias"("id", "grupo__id", "participante_from__id", "participante_to__id", "monto_en_unidades_minimas", "moneda", "saldada_at") VALUES ('01KDVDNA00000000000000000P', '01KDVDNA000000000000000001', '01KDVDNA000000000000000004', '01KDVDNA000000000000000002', 5000, 'ARS', '2026-01-01 00:00:05Z');
+INSERT INTO "eventos_grupo"("id", "grupo__id", "tipo", "entidad_id", "actor_user_id", "actor_participante_id", "payload", "ocurrido_at") VALUES ('01KDVDNA00000000000000000Q', '01KDVDNA000000000000000001', 'transferencia.creada', '01KDVDNA00000000000000000P', null, '01KDVDNA000000000000000002', '{"TransferenciaCreada":{"id":"01KDVDNA00000000000000000P","from":"01KDVDNA000000000000000004","to":"01KDVDNA000000000000000002","monto":{"lugaresDespuesDeLaComa":0,"valor":50},"moneda":"ARS"}}'::jsonb, '2026-01-01 00:00:06Z');

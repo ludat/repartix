@@ -38,7 +38,7 @@ import Data.Aeson (FromJSON (..), eitherDecode, withObject, (.!=), (.:), (.:?))
 import Data.Map.Strict qualified as Map
 import Data.Set qualified as Set
 import Data.Text qualified as Text
-import Data.Time (Day, defaultTimeLocale, getCurrentTime, parseTimeM, utctDay)
+import Data.Time (Day, defaultTimeLocale, parseTimeM, utctDay)
 import Katip (KatipContext)
 import Network.HTTP.Client (Manager, httpLbs, parseRequest, responseBody)
 import Servant
@@ -46,6 +46,7 @@ import Servant
 import Preludat
 import Repartix
 import Repartix.Evento (Actor (..))
+import Repartix.FechaActual (MonadFechaActual (..))
 import Repartix.Persistence (fetchGrupo, fetchGruposForUser, fetchUserByEmail, savePago)
 import Repartix.Receipts (
   EmailPagoContext (..),
@@ -254,7 +255,7 @@ processPago payload fromEmail = do
   -- permissive: we would rather save a partial pago (which savePago will flag as
   -- invalid for the user to fix) than reject the whole message over an
   -- unrecognised person, currency or date. 7. Persist it.
-  today <- liftIO $ utctDay <$> getCurrentTime
+  today <- utctDay <$> conseguirFechaActual
   let reclamado = find (\p -> fmap (.id) p.user == Just user.id) grupo.participantes
       actor = Actor{userId = Just user.id, participante = fmap (.id) reclamado}
   saved <- lift $ runBeamWrite $ savePago actor grupo.id (resolvePago grupo today parsed)

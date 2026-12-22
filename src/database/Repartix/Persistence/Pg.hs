@@ -13,6 +13,9 @@ module Repartix.Persistence.Pg (
   foreignKeyViolation,
 
   -- * Correr una acción
+  ContextoPg (..),
+  EspiaDeQueries (..),
+  contextoPg,
   conConexionDelPool,
   conTransaccionDeEscritura,
   conTransaccionDeLecturaRapida,
@@ -36,6 +39,7 @@ import Data.HashMap.Strict qualified as HashMap
 import Data.IORef (IORef, modifyIORef', newIORef, readIORef, writeIORef)
 import Data.Pool qualified as Pool
 import Data.Text qualified as Text
+import Data.Time (UTCTime)
 import Database.Beam.Backend.SQL (BeamSqlBackendSyntax, FromBackendRow, MonadBeam (..))
 import Database.Beam.Postgres (Connection, Postgres, liftIOWithHandle, runBeamPostgres, runBeamPostgresDebug)
 import Database.Beam.Postgres qualified as Beam
@@ -48,21 +52,29 @@ import OpenTelemetry.Trace.Core (Span)
 import OpenTelemetry.Trace.Core qualified as Otel
 
 import Preludat
+import Repartix.FechaActual (MonadFechaActual (..), fechaDelSistema)
 import Repartix.Telemetry (Telemetry (..))
 import Repartix.Telemetry qualified as Telemetry
+import Repartix.ULID (MonadGenerarULID (..), ULID, ulidDelSistema)
 
 -- | Lo que 'Pg' lleva en el reader.
 data EntornoPg = EntornoPg
-  { telemetry :: Telemetry
+  { contexto :: ContextoPg
   , registro :: Maybe RegistroDeQueries
   -- ^ Dónde anotar las queries que corren: el registro del span que las
   -- contiene, o nada si no hay ninguno (los tests, que corren en la
   -- transacción de afuera).
   }
 
+instance MonadFechaActual Pg where
+  conseguirFechaActual = asks (.contexto.fechaActual) >>= liftIO
+
+instance MonadGenerarULID Pg where
+  generarULID = asks (.contexto.nuevoULID) >>= liftIO
+
 instance Telemetry.HasTelemetry EntornoPg where
-  getTelemetry entorno = entorno.telemetry
-  overTelemetry f entorno = entorno{telemetry = f entorno.telemetry}
+  getTelemetry entorno = entorno.contexto.telemetry
+  overTelemetry f entorno = entorno{contexto = (entorno.contexto){telemetry = f entorno.contexto.telemetry}}
 
 newtype Pg a = Pg (ReaderT EntornoPg Beam.Pg a)
   deriving newtype
@@ -93,7 +105,7 @@ tryJustPg reconocer accion = do
   entorno <- ask
   resultado <- liftPg $ liftIOWithHandle $ \conn ->
     tryJust (\e -> (e,) <$> reconocer e)
-      $ Transaction.withSavepoint conn (runBeamPostgres conn (correr entorno accion))
+      $ Transaction.withSavepoint conn (interpretar entorno conn accion)
   case resultado of
     Right a -> pure (Right a)
     Left (e, b) -> do
@@ -181,10 +193,10 @@ sqlDe sintaxis =
 
 instance Telemetry.MonadTelemetry Pg where
   inSpan' nombre accion = do
-    telemetria <- asks (.telemetry)
+    entorno <- ask
     liftPg $ liftIOWithHandle $ \conn ->
-      Otel.inSpan' telemetria.tracer nombre Otel.defaultSpanArguments $ \span ->
-        conQueriesEnElSpan span telemetria conn (accion span)
+      Otel.inSpan' entorno.contexto.telemetry.tracer nombre Otel.defaultSpanArguments $ \span ->
+        conQueriesEnElSpan span entorno conn (accion span)
 
 -- | La transacción de cualquier cosa que escriba.
 --
@@ -201,9 +213,9 @@ instance Telemetry.MonadTelemetry Pg where
 -- De ahí el reintento: fallar con @40001@ es parte del protocolo, no un error.
 -- La transacción que aborta no dejó nada escrito, así que volver a correr el
 -- bloque entero es seguro, siempre que adentro no haya efectos fuera de la base.
-conTransaccionDeEscritura :: Telemetry -> Connection -> Pg a -> IO a
-conTransaccionDeEscritura telemetria conn accion =
-  enElSpanDeLaTransaccion telemetria "db.write" $ \span ->
+conTransaccionDeEscritura :: ContextoPg -> Connection -> Pg a -> IO a
+conTransaccionDeEscritura contexto conn accion =
+  enElSpanDeLaTransaccion contexto.telemetry "db.write" $ \span ->
     Transaction.withTransactionModeRetry
       Transaction.TransactionMode
         { Transaction.isolationLevel = Transaction.Serializable
@@ -211,18 +223,18 @@ conTransaccionDeEscritura telemetria conn accion =
         }
       isSerializationError
       conn
-      (conQueriesEnElSpan span telemetria conn accion)
+      (avisarTransaccion contexto "db.write" >> conQueriesEnElSpan span (entornoDe contexto) conn accion)
 
-conTransaccionDeLecturaRapida :: Telemetry -> Connection -> Pg a -> IO a
-conTransaccionDeLecturaRapida telemetria conn accion =
-  enElSpanDeLaTransaccion telemetria "db.read" $ \span ->
+conTransaccionDeLecturaRapida :: ContextoPg -> Connection -> Pg a -> IO a
+conTransaccionDeLecturaRapida contexto conn accion =
+  enElSpanDeLaTransaccion contexto.telemetry "db.read" $ \span ->
     Transaction.withTransactionMode
       Transaction.TransactionMode
         { Transaction.isolationLevel = Transaction.ReadCommitted
         , Transaction.readWriteMode = Transaction.ReadOnly
         }
       conn
-      (conQueriesEnElSpan span telemetria conn accion)
+      (avisarTransaccion contexto "db.read" >> conQueriesEnElSpan span (entornoDe contexto) conn accion)
 
 conConexionDelPool :: Telemetry -> Pool.Pool Connection -> (Connection -> IO a) -> IO a
 conConexionDelPool telemetria pool usar = do
@@ -242,9 +254,9 @@ enElSpanDeLaTransaccion telemetria nombre =
 spanDeCliente :: Otel.SpanArguments
 spanDeCliente = Otel.defaultSpanArguments{Otel.kind = Otel.Client}
 
-correrEnLaTransaccionDeAfuera :: Telemetry -> Connection -> Pg a -> IO a
-correrEnLaTransaccionDeAfuera telemetria conn accion =
-  runBeamPostgres conn (correr EntornoPg{telemetry = telemetria, registro = Nothing} accion)
+correrEnLaTransaccionDeAfuera :: ContextoPg -> Connection -> Pg a -> IO a
+correrEnLaTransaccionDeAfuera contexto conn accion =
+  interpretar (entornoDe contexto) conn accion
 
 -- | Corre la acción y devuelve también el resumen de cada statement que
 -- mandó, en orden. Es para los tests que fijan cuántas queries hace algo: usa
@@ -255,18 +267,41 @@ contandoQueries accion = do
   entorno <- ask
   liftPg $ liftIOWithHandle $ \conn -> do
     statements <- newIORef []
-    resultado <-
-      runBeamPostgresDebug
-        (\sql -> modifyIORef' statements (resumirQuery (toS sql) :))
-        conn
-        (correr entorno accion)
+    let contando = EspiaDeQueries{alAbrirTransaccion = \_ -> pure (), alMandarQuery = \sql -> modifyIORef' statements (resumirQuery sql :)}
+    resultado <- interpretar entorno{contexto = (entorno.contexto){espia = Just contando}} conn accion
     (resultado,) . reverse <$> readIORef statements
 
-conQueriesEnElSpan :: Span -> Telemetry -> Connection -> Pg a -> IO a
-conQueriesEnElSpan span telemetria conn accion = do
+conQueriesEnElSpan :: Span -> EntornoPg -> Connection -> Pg a -> IO a
+conQueriesEnElSpan span entorno conn accion = do
   registro <- nuevoRegistro span
-  runBeamPostgres conn (correr EntornoPg{telemetry = telemetria, registro = Just registro} accion)
+  interpretar entorno{registro = Just registro} conn accion
     `finally` anotarQueriesEnElSpan registro
+
+data ContextoPg = ContextoPg
+  { telemetry :: Telemetry
+  , fechaActual :: IO UTCTime
+  , nuevoULID :: IO ULID
+  , espia :: Maybe EspiaDeQueries
+  }
+
+data EspiaDeQueries = EspiaDeQueries
+  { alAbrirTransaccion :: Text -> IO ()
+  , alMandarQuery :: Text -> IO ()
+  }
+
+contextoPg :: Telemetry -> ContextoPg
+contextoPg telemetria = ContextoPg{telemetry = telemetria, fechaActual = fechaDelSistema, nuevoULID = ulidDelSistema, espia = Nothing}
+
+avisarTransaccion :: ContextoPg -> Text -> IO ()
+avisarTransaccion contexto nombre = for_ contexto.espia $ \espia -> espia.alAbrirTransaccion nombre
+
+entornoDe :: ContextoPg -> EntornoPg
+entornoDe contexto = EntornoPg{contexto, registro = Nothing}
+
+interpretar :: EntornoPg -> Connection -> Pg a -> IO a
+interpretar entorno conn accion = case entorno.contexto.espia of
+  Nothing -> runBeamPostgres conn (correr entorno accion)
+  Just espia -> runBeamPostgresDebug (espia.alMandarQuery . toS) conn (correr entorno accion)
 
 -- | Lo que se va juntando de las queries de un span mientras corren, para
 -- dejarlo como atributos del span cuando termina.

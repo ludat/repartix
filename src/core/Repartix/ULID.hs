@@ -3,12 +3,19 @@
 module Repartix.ULID (
   module Data.ULID,
   nullUlid,
+  MonadGenerarULID (..),
+  ulidDelSistema,
+  ulidsDeTest,
 ) where
 
 import Control.Monad
 import Data.Aeson
 import Data.Aeson.Types
-import Data.ULID
+import Data.IORef (atomicModifyIORef', newIORef)
+import Data.Time (UTCTime)
+import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
+import Data.ULID hiding (getULID)
+import Data.ULID qualified as DeLaLibreria (getULID)
 import Elm.TyRep (
   EPrimAlias (..),
   ETCon (..),
@@ -53,3 +60,24 @@ instance IsElmDefinition ULID where
 
 nullUlid :: ULID
 nullUlid = fromRight (panic "impossible") $ ulidFromInteger 0
+
+class (Monad m) => MonadGenerarULID m where
+  generarULID :: m ULID
+
+instance (MonadGenerarULID m) => MonadGenerarULID (ExceptT e m) where
+  generarULID = lift generarULID
+
+ulidDelSistema :: IO ULID
+ulidDelSistema = DeLaLibreria.getULID
+
+ulidsDeTest :: UTCTime -> IO (IO ULID)
+ulidsDeTest inicio = do
+  generados <- newIORef (0 :: Integer)
+  let milisegundosDeInicio = floor (utcTimeToPOSIXSeconds inicio * 1000) :: Integer
+      primero = milisegundosDeInicio * 2 ^ (80 :: Integer)
+  pure $ do
+    n <- atomicModifyIORef' generados (\i -> (i + 1, i))
+    ulidDesdeEntero (primero + n)
+
+ulidDesdeEntero :: Integer -> IO ULID
+ulidDesdeEntero n = either (\motivo -> panic $ "ULID inválido: " <> motivo) pure (ulidFromInteger n)

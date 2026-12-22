@@ -14,7 +14,7 @@ import Repartix.Persistence (Pg, fetchEventos, registrarEvento)
 import Repartix.Persistence.Schema (EventoGrupoT (..), GrupoT (..), PrimaryKey (GrupoId), RepartixDb (..), db)
 import Repartix.Persistence.SpecHook
 import Repartix.TestUtils (fakeUlid)
-import Repartix.ULID (ULID, getULID)
+import Repartix.ULID (MonadGenerarULID (..), ULID)
 
 spec :: SpecWith RunDb
 spec = do
@@ -110,6 +110,6 @@ eventosDe grupo = (.eventos) <$> fetchEventos grupo Nothing
 
 grupoSinEventos :: Pg ULID
 grupoSinEventos = do
-  grupoId <- liftIO getULID
+  grupoId <- generarULID
   runInsert $ insert db.grupos $ insertValues [Grupo grupoId "Viaje" ARS Nothing]
   pure grupoId

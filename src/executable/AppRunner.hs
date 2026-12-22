@@ -59,7 +59,7 @@ instance Persistence.MonadPg AppRunner where
     entorno <- ask
     liftIO $
       Persistence.conTransaccionDeEscritura
-        entorno.telemetry
+        (Persistence.contextoPg entorno.telemetry)
         entorno.conexion
         accion
 
@@ -67,7 +67,7 @@ instance Persistence.MonadPg AppRunner where
     entorno <- ask
     liftIO $
       Persistence.conTransaccionDeLecturaRapida
-        entorno.telemetry
+        (Persistence.contextoPg entorno.telemetry)
         entorno.conexion
         accion
 

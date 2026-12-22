@@ -12,6 +12,9 @@ module Repartix.Persistence (
   MonadPg (..),
   Pg,
   liftPg,
+  ContextoPg (..),
+  EspiaDeQueries (..),
+  contextoPg,
   conConexionDelPool,
   conTransaccionDeEscritura,
   conTransaccionDeLecturaRapida,
@@ -99,7 +102,7 @@ import Data.Map.Strict qualified as Map
 import Data.Pool qualified as Pool
 import Data.String (String)
 import Data.Text qualified as Text
-import Data.Time (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
+import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
 import Database.Beam as Beam
 import Database.Beam.Backend.SQL (BeamSqlBackendCanSerialize)
 import Database.Beam.Postgres hiding (Pg)
@@ -113,6 +116,7 @@ import Database.Beam.Postgres.UpdateReturning (updateReturningOldAndNew)
 import Preludat
 import Repartix qualified as M
 import Repartix.Evento qualified as E
+import Repartix.FechaActual (MonadFechaActual (..))
 import Repartix.Persistence.Migration_2026_05_26_FixDates qualified as FixDates
 import Repartix.Persistence.Pg
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado (..))
@@ -122,7 +126,7 @@ import Repartix.Persistence.UbicacionDeRepartija (UbicacionDeRepartija (..))
 import Repartix.PgRoll qualified as PgRoll
 import Repartix.PorParticipante qualified as PorParticipante
 import Repartix.Telemetry qualified as Telemetry
-import Repartix.ULID (ULID, nullUlid)
+import Repartix.ULID (MonadGenerarULID (..), ULID, nullUlid)
 import Repartix.ULID qualified as ULID
 
 openConnection :: Conferer.Config -> IO Connection
@@ -194,13 +198,13 @@ createGrupoForUser nombre cuentaDelCreador =
 
 createGrupoWith :: Text -> Text -> Maybe M.User -> Pg M.Grupo
 createGrupoWith nombre nombreDelCreador cuentaDelCreador = do
-  newGrupoId <- liftIO ULID.getULID
+  newGrupoId <- generarULID
   runInsert
     $ insert db.grupos
     $ insertValues
       [ Grupo newGrupoId nombre M.ARS Nothing
       ]
-  creadorId <- liftIO ULID.getULID
+  creadorId <- generarULID
   let creador =
         M.Participante
           { M.id = creadorId
@@ -259,8 +263,8 @@ fetchUserByEmail email = do
 createUser :: M.Email -> Text -> Pg M.User
 createUser email rawNombre = do
   let nombre = Text.strip rawNombre
-  newId <- liftIO ULID.getULID
-  now <- liftIO getCurrentTime
+  newId <- generarULID
+  now <- conseguirFechaActual
   runInsert
     $ insert db.users
     $ insertValues
@@ -288,7 +292,7 @@ attemptWindow = 15 * 60
 
 countRecentAttempts :: M.Email -> Pg Int
 countRecentAttempts email = do
-  now <- liftIO getCurrentTime
+  now <- conseguirFechaActual
   let cutoff = now & addUTCTime (negate attemptWindow)
   mCount <-
     runSelectReturningOne
@@ -302,8 +306,8 @@ countRecentAttempts email = do
 
 recordAttempt :: M.Email -> LoginEvent -> Pg ()
 recordAttempt email event = do
-  newId <- liftIO ULID.getULID
-  now <- liftIO getCurrentTime
+  newId <- generarULID
+  now <- conseguirFechaActual
   runInsert
     $ insert db.login_attempts
     $ insertValues
@@ -323,7 +327,7 @@ clearAttempts email = do
 
 deleteOldLoginAttempts :: Pg ()
 deleteOldLoginAttempts = do
-  now <- liftIO getCurrentTime
+  now <- conseguirFechaActual
   let cutoff = now & addUTCTime (negate attemptWindow)
   runDelete
     $ delete
@@ -862,7 +866,7 @@ nombreRepetidoError = uniqueViolation "unique_participantes_in_grupo" M.NameAlre
 addParticipante :: E.Actor -> ULID -> Text -> Pg (Either M.ParticipanteError M.Participante)
 addParticipante actor grupoId nombreIngresado = runExceptT $ do
   name <- ExceptT $ pure $ M.validarNombre nombreIngresado
-  newId <- liftIO ULID.getULID
+  newId <- generarULID
   ExceptT
     $ tryJustPg nombreRepetidoError
     $ runInsert
@@ -894,7 +898,7 @@ addParticipanteForUser grupoId nombreIngresado userId = runExceptT $ do
     pure p.id
   when (isJust existingClaim) $ throwError M.AlreadyOwnAnotherParticipante
 
-  newId <- liftIO ULID.getULID
+  newId <- generarULID
   withExceptT M.ParticipanteError
     $ ExceptT
     $ tryJustPg nombreRepetidoError
@@ -1039,7 +1043,7 @@ savePago :: E.Actor -> ULID -> M.Pago -> Pg M.Pago
 savePago actor grupoId pagoWithoutId = do
   pagoId <-
     if pagoWithoutId.pagoId == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure pagoWithoutId.pagoId
   let pago = pagoWithoutId{M.pagoId = pagoId} :: M.Pago
 
@@ -1165,7 +1169,7 @@ saveDistribucion :: M.Moneda -> M.Distribucion -> Pg M.Distribucion
 saveDistribucion moneda distribucionWithoutId = do
   distribucionId <-
     if distribucionWithoutId.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure distribucionWithoutId.id
   let distribucion = distribucionWithoutId{M.id = distribucionId} :: M.Distribucion
 
@@ -1195,7 +1199,7 @@ saveDistribucion moneda distribucionWithoutId = do
     M.TipoDistribucionPartes tipoWithoutId -> do
       tipoId <-
         if tipoWithoutId.id == nullUlid
-          then liftIO ULID.getULID
+          then generarULID
           else pure tipoWithoutId.id
       let tipo = tipoWithoutId{M.id = tipoId} :: M.DistribucionPartes
 
@@ -1221,7 +1225,7 @@ saveDistribucion moneda distribucionWithoutId = do
           (\item -> item.distribucion ==. DistribucionPartesId (val_ tipo.id))
 
       items <- forM tipo.partes $ \parte -> do
-        itemId <- liftIO ULID.getULID
+        itemId <- generarULID
         let mkItem participante monto cuota =
               DistribucionPartesItem
                 itemId
@@ -1316,7 +1320,7 @@ saveRepartija :: M.Moneda -> ULID -> M.Repartija -> Pg M.Repartija
 saveRepartija moneda distribucionId repartijaSinId = do
   repartijaId <-
     if repartijaSinId.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure repartijaSinId.id
   let repartija = repartijaSinId{M.id = repartijaId} :: M.Repartija
 
@@ -1354,7 +1358,7 @@ saveRepartijaItems moneda repartijaId repartijaItemsWithoutId = do
   repartijaItems <- forM repartijaItemsWithoutId $ \repartijaItem -> do
     itemId <-
       if repartijaItem.id == nullUlid
-        then liftIO ULID.getULID
+        then generarULID
         else pure repartijaItem.id
     pure (repartijaItem{M.id = itemId} :: M.RepartijaItem)
   runDelete
@@ -1461,7 +1465,7 @@ saveRepartijaClaim :: E.Actor -> UbicacionDeRepartija -> M.RepartijaClaim -> Pg 
 saveRepartijaClaim actor ubicacion repartijaClaim = do
   claimId <-
     if repartijaClaim.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure repartijaClaim.id
   let claim' = repartijaClaim{M.id = claimId} :: M.RepartijaClaim
   cambiados <-
@@ -1551,7 +1555,7 @@ aplicarAccionDeRepartija actor ubicacion accion = do
   (distribucion, antes) <-
     pure (repartijaYDistribucion ubicacion.repartijaId pago)
       `orElseMay` panic "el gasto no tiene la repartija"
-  nuevoItemId <- liftIO ULID.getULID
+  nuevoItemId <- generarULID
   for (M.aplicarAccionDeRepartija nuevoItemId accion antes) $ \despues -> do
     guardarCambiosDeClaims (M.cambiosDeClaims antes.claims despues.claims)
     guardada <- saveRepartija pago.moneda distribucion.id despues
@@ -1572,7 +1576,7 @@ guardarCambiosDeClaims cambios = do
   claims <- forM cambios.nuevosOModificados $ \claim ->
     if claim.id == nullUlid
       then do
-        claimId <- liftIO ULID.getULID
+        claimId <- generarULID
         pure
           M.RepartijaClaim
             { M.id = claimId
@@ -1762,8 +1766,8 @@ congelarGrupo actor grupoId = runExceptT $ do
 
     saveTransferenciasPendientes moneda sugeridas = do
       borrarTransferenciasPendientes grupoId
-      filas <- liftIO $ forM sugeridas $ \sugerida -> do
-        tid <- ULID.getULID
+      filas <- forM sugeridas $ \sugerida -> do
+        tid <- generarULID
         pure
           $ transferenciaRow grupoId
           $ M.Transferencia
@@ -1780,13 +1784,13 @@ congelarGrupo actor grupoId = runExceptT $ do
         $ insertValues filas
 
     marcarGrupoComoCongelado grupo = do
-      ahora <- liftIO getCurrentTime
+      momento <- conseguirFechaActual
       runUpdate
         $ update
           db.grupos
-          (\g -> g.congelado_at <-. val_ (Just ahora))
+          (\g -> g.congelado_at <-. val_ (Just momento))
           (\g -> g.id ==. val_ grupoId)
-      pure $ grupo{M.congeladoAt = Just ahora}
+      pure $ grupo{M.congeladoAt = Just momento}
 
 data GrupoNoEditable
   = GrupoInexistente
@@ -1858,8 +1862,8 @@ crearTransferenciaSaldada ::
   -> M.Moneda
   -> Pg M.Transferencia
 crearTransferenciaSaldada actor grupoId participanteFrom participanteTo monto moneda = do
-  transferenciaId <- liftIO ULID.getULID
-  ahora <- liftIO getCurrentTime
+  transferenciaId <- generarULID
+  momento <- conseguirFechaActual
 
   let transferencia =
         M.Transferencia
@@ -1868,7 +1872,7 @@ crearTransferenciaSaldada actor grupoId participanteFrom participanteTo monto mo
           , M.to = participanteTo
           , M.monto = monto
           , M.moneda = moneda
-          , M.saldadaAt = Just ahora
+          , M.saldadaAt = Just momento
           }
 
   runInsert
@@ -1881,8 +1885,8 @@ crearTransferenciaSaldada actor grupoId participanteFrom participanteTo monto mo
 -- | Devuelve cómo quedó, o 'Nothing' si no es de ese grupo.
 marcarTransferenciaSaldada :: E.Actor -> ULID -> ULID -> Pg (Maybe M.Transferencia)
 marcarTransferenciaSaldada actor grupoId transferenciaId = do
-  ahora <- liftIO getCurrentTime
-  (vieja, nueva) <- cambiarSaldadaAt grupoId transferenciaId (Just ahora)
+  momento <- conseguirFechaActual
+  (vieja, nueva) <- cambiarSaldadaAt grupoId transferenciaId (Just momento)
   forM_ (find (\t -> isNothing t.saldadaAt) vieja)
     $ registrarEventoDeTransferencia actor grupoId E.TransferenciaSaldada
   pure nueva
@@ -2086,9 +2090,10 @@ guardarTasasDeCambio actor grupoId moneda tasas = do
         )
 
   unless (null tasas) $ do
-    liftIO
-      ( forM tasas $ \tasa -> do
-          tasaId <- ULID.getULID
+    forM
+      tasas
+      ( \tasa -> do
+          tasaId <- generarULID
           let normalizada = normalizarTasa tasa
           pure
             $ TasaDeCambio
@@ -2145,8 +2150,8 @@ distribucionDeSobrasFromText = \case
 
 registrarEvento :: ULID -> E.Actor -> E.TipoEvento -> Pg ()
 registrarEvento grupoId actor evento = do
-  eventoId <- liftIO ULID.getULID
-  ocurridoAt <- liftIO getCurrentTime
+  eventoId <- generarULID
+  ocurridoAt <- conseguirFechaActual
   runInsert
     $ insert db.eventos_grupo
     $ insertValues [filaDeEvento grupoId actor eventoId ocurridoAt evento]

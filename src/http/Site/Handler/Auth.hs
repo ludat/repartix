@@ -13,11 +13,11 @@ module Site.Handler.Auth (
 ) where
 
 import Data.Text qualified as Text
-import Data.Time (getCurrentTime)
 import Servant
 
 import Preludat
 import Repartix
+import Repartix.FechaActual (MonadFechaActual (..))
 import Repartix.Persistence (
   LoginEvent (..),
   clearAttempts,
@@ -204,7 +204,7 @@ handleRefresh session = do
   user <-
     runBeamFastRead (fetchUserById session.user.id)
       `orElseMay` throwJsonError err401 "user not found"
-  now <- liftIO getCurrentTime
+  now <- conseguirFechaActual
   if shouldRefreshSession now session.expiresAt
     then do
       key <- asks (.jwk)
