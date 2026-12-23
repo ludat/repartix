@@ -747,17 +747,32 @@ describir monedaPorDefecto nombre actor quienMira tipo =
             [ [ Texto "Borró el gasto ", gasto pago, Texto (" por " ++ dinero pago.monto) ] ]
 
         ItemReclamado reclamo ->
-            [ segun reclamo.participante
-                [ Texto "Se anotó en " ]
-                [ Texto "Anotó a ", participante reclamo.participante, Texto " en " ]
-                ++ [ Texto (prefijoDeCantidad reclamo.cantidad), item reclamo, Texto " de ", gasto reclamo.pago ]
+            [ case reclamo.cantidad of
+                Just n ->
+                    [ Texto ("Reclamó " ++ String.fromInt n ++ " × "), item reclamo ]
+                        ++ segun reclamo.participante [] [ Texto " para ", participante reclamo.participante ]
+                        ++ [ Texto " en ", gasto reclamo.pago ]
+
+                Nothing ->
+                    segun reclamo.participante
+                        [ Texto "Participó en " ]
+                        [ Texto "Anotó a ", participante reclamo.participante, Texto " para participar en " ]
+                        ++ [ item reclamo, Texto " de ", gasto reclamo.pago ]
             ]
 
         ReclamoDeItemQuitado reclamo ->
             [ segun reclamo.participante
-                [ Texto "Se sacó de " ]
+                [ Texto
+                    (case reclamo.cantidad of
+                        Just _ ->
+                            "Dejó de reclamar "
+
+                        Nothing ->
+                            "Dejó de participar en "
+                    )
+                ]
                 [ Texto "Sacó a ", participante reclamo.participante, Texto " de " ]
-                ++ [ item reclamo, Texto " en ", gasto reclamo.pago ]
+                ++ [ item reclamo, Texto " de ", gasto reclamo.pago ]
             ]
 
         NoConsumioMarcado reclamo ->
