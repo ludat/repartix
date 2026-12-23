@@ -5,7 +5,7 @@ import Components.PagoDetalleModal as PagoDetalleModal
 import Components.TransferenciaModal as TransferenciaModal
 import Dict
 import Effect exposing (Effect)
-import Generated.Api as Api exposing (AccionEnRepartija(..), Cambio, CambioDeReparto, EventoGuardado, FormaDeRepartir(..), Grupo, LecturaDeEvento(..), Moneda, Novedades, PaginaDeEventos, ParteDeEvento, TipoEvento(..), ULID)
+import Generated.Api as Api exposing (AccionEnRepartija(..), Cambio, CambioDePagadoYConsumido, DistribucionDeEvento(..), EventoGuardado, Grupo, LecturaDeEvento(..), Moneda, Novedades, PaginaDeEventos, ParteDeEvento, TipoEvento(..), ULID)
 import Html exposing (Html, a, button, div, i, li, span, text, ul)
 import Html.Attributes as Attr exposing (class)
 import Html.Events exposing (onClick)
@@ -308,14 +308,14 @@ viewEvento zone ahora contexto nuevo evento =
             case evento.evento of
                 Legible tipo ->
                     { lineas = describir grupo.monedaPorDefecto (nombreDe grupo) evento.actor.participante contexto.participantePropio tipo
-                    , reparto = repartoCompleto grupo.monedaPorDefecto (nombreDe grupo) tipo
+                    , pagadoYConsumido = pagadoYConsumidoCompleto grupo.monedaPorDefecto (nombreDe grupo) tipo
                     , seccion = Just (seccionDe tipo)
                     , crudo = Nothing
                     }
 
                 Ilegible ilegible ->
                     { lineas = [ [ Texto "Hubo un cambio que no podemos mostrar" ] ]
-                    , reparto = []
+                    , pagadoYConsumido = []
                     , seccion = Nothing
                     , crudo = Just ilegible
                     }
@@ -328,8 +328,8 @@ viewEvento zone ahora contexto nuevo evento =
                 [] ->
                     ( [], [] )
 
-        reparto =
-            contenido.reparto
+        pagadoYConsumido =
+            contenido.pagadoYConsumido
 
         verPartes =
             List.map (viewParte contexto)
@@ -355,13 +355,13 @@ viewEvento zone ahora contexto nuevo evento =
 
                      else
                         ul [ class "small text-muted mb-0 mt-1" ] (List.map (\detalle -> li [] (verPartes detalle)) detalles)
-                   , if List.isEmpty reparto then
+                   , if List.isEmpty pagadoYConsumido then
                         text ""
 
                      else
                         Html.details [ class "small text-muted mt-1" ]
-                            [ Html.summary [] [ text "Ver cómo cambió el reparto" ]
-                            , ul [ class "mb-0" ] (List.map (\linea -> li [] (verPartes linea)) reparto)
+                            [ Html.summary [] [ text "Ver cómo cambió lo que pagó y consumió cada uno" ]
+                            , ul [ class "mb-0" ] (List.map (\linea -> li [] (verPartes linea)) pagadoYConsumido)
                             ]
                    , case contenido.crudo of
                         Just ilegible ->
@@ -739,9 +739,9 @@ describir monedaPorDefecto nombre actor quienMira tipo =
                     , Maybe.map (\c -> [ cambio "Monto" dinero c ]) edicion.monto
                     , Maybe.map (\c -> [ cambio "Fecha" Day.toString c ]) edicion.fecha
                     ]
-                ++ (edicion.pagadores |> Maybe.map (describirCambioDeForma dinero Pagadores participante) |> Maybe.withDefault [])
-                ++ (edicion.deudores |> Maybe.map (describirCambioDeForma dinero Deudores participante) |> Maybe.withDefault [])
-                ++ comoTeAfecta dinero quienMira edicion.reparto
+                ++ (edicion.pagadores |> Maybe.map (describirCambioDeDistribucion dinero Pagadores participante) |> Maybe.withDefault [])
+                ++ (edicion.deudores |> Maybe.map (describirCambioDeDistribucion dinero Deudores participante) |> Maybe.withDefault [])
+                ++ comoTeAfecta dinero quienMira edicion.pagadoYConsumido
 
         PagoBorrado pago ->
             [ [ Texto "Borró el gasto ", gasto pago, Texto (" por " ++ dinero pago.monto) ] ]
@@ -828,13 +828,13 @@ formatearDinero monedaPorDefecto dinero =
     Moneda.simbolo monedaPorDefecto dinero.moneda ++ " " ++ Monto.toString (Monto.desdeUnidadesMinimas dinero.moneda dinero.unidades)
 
 
-repartoCompleto : Moneda -> (ULID -> String) -> TipoEvento -> List (List Parte)
-repartoCompleto monedaPorDefecto nombre tipo =
+pagadoYConsumidoCompleto : Moneda -> (ULID -> String) -> TipoEvento -> List (List Parte)
+pagadoYConsumidoCompleto monedaPorDefecto nombre tipo =
     case tipo of
         PagoEditado edicion ->
             List.map
-                (describirCambioDeReparto (formatearDinero monedaPorDefecto) (enlaceAParticipante nombre))
-                edicion.reparto
+                (describirCambioDePagadoYConsumido (formatearDinero monedaPorDefecto) (enlaceAParticipante nombre))
+                edicion.pagadoYConsumido
 
         _ ->
             []
@@ -845,19 +845,19 @@ type Lado
     | Deudores
 
 
-describirCambioDeForma : (Api.Dinero -> String) -> Lado -> (ULID -> Parte) -> Cambio FormaDeRepartir -> List (List Parte)
-describirCambioDeForma dinero lado participante cambio =
+describirCambioDeDistribucion : (Api.Dinero -> String) -> Lado -> (ULID -> Parte) -> Cambio DistribucionDeEvento -> List (List Parte)
+describirCambioDeDistribucion dinero lado participante cambio =
     case ( cambio.antes, cambio.despues ) of
-        ( RepartoPorPartes antes, RepartoPorPartes despues ) ->
+        ( DistribucionPorPartes antes, DistribucionPorPartes despues ) ->
             describirCambioDePartes dinero lado participante antes despues
 
-        ( RepartoPorPartes _, RepartoPorRepartija ) ->
+        ( DistribucionPorPartes _, DistribucionPorRepartija ) ->
             [ [ Texto "Pasó a repartirse por items" ] ]
 
-        ( RepartoPorRepartija, RepartoPorPartes despues ) ->
+        ( DistribucionPorRepartija, DistribucionPorPartes despues ) ->
             [ Texto "Dejó de repartirse por items, ahora es entre " :: enumerar participante (List.map .participante despues) ]
 
-        ( RepartoPorRepartija, RepartoPorRepartija ) ->
+        ( DistribucionPorRepartija, DistribucionPorRepartija ) ->
             []
 
 
@@ -960,8 +960,8 @@ enumerar participante ids =
                 ++ [ Texto " y ", participante ultimo ]
 
 
-comoTeAfecta : (Api.Dinero -> String) -> Maybe ULID -> List CambioDeReparto -> List (List Parte)
-comoTeAfecta dinero propio reparto =
+comoTeAfecta : (Api.Dinero -> String) -> Maybe ULID -> List CambioDePagadoYConsumido -> List (List Parte)
+comoTeAfecta dinero propio pagadoYConsumido =
     let
         describirCambio { ahora, yaNo } c =
             if c.antes.unidades == 0 then
@@ -973,7 +973,7 @@ comoTeAfecta dinero propio reparto =
             else
                 ahora ++ " " ++ dinero c.despues ++ " (antes " ++ dinero c.antes ++ ")"
     in
-    case propio |> Maybe.andThen (\p -> List.Extra.find (\c -> c.participante == p) reparto) of
+    case propio |> Maybe.andThen (\p -> List.Extra.find (\c -> c.participante == p) pagadoYConsumido) of
         Nothing ->
             []
 
@@ -985,8 +985,8 @@ comoTeAfecta dinero propio reparto =
                 |> List.map (\texto -> [ Destacado texto ])
 
 
-describirCambioDeReparto : (Api.Dinero -> String) -> (ULID -> Parte) -> CambioDeReparto -> List Parte
-describirCambioDeReparto dinero participante cambio =
+describirCambioDePagadoYConsumido : (Api.Dinero -> String) -> (ULID -> Parte) -> CambioDePagadoYConsumido -> List Parte
+describirCambioDePagadoYConsumido dinero participante cambio =
     let
         deMonto verbo =
             Maybe.map (\c -> verbo ++ " " ++ dinero c.antes ++ " → " ++ dinero c.despues)

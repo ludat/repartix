@@ -13,7 +13,7 @@
         1
       ]
     },
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
@@ -59,7 +59,7 @@
         1
       ]
     },
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
@@ -109,7 +109,7 @@
         }
       ]
     },
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
@@ -173,7 +173,7 @@
         2
       ]
     },
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
@@ -216,7 +216,7 @@
         "nombre": "Empanadas"
       }
     },
-    "reparto": [],
+    "pagadoYConsumido": [],
     "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
   },
   {
@@ -237,7 +237,7 @@
         "Pizzas"
       ]
     },
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {

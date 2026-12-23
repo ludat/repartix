@@ -1091,9 +1091,9 @@ savePago actor grupoId pagoWithoutId = do
     let enLaBase (DistribucionId viejaId) nuevaId guardadaAntes
           | viejaId == nuevaId = pure guardadaAntes
           | otherwise = borrarDistribucion viejaId
-        forma = (>>= formaAnterior vieja.pagoMoneda)
-    pagadores <- forma <$> enLaBase vieja.distribucion_pagadores distribucionPagadores.id pagadoresEnLaBase
-    deudores <- forma <$> enLaBase vieja.distribucion_deudores distribucionDeudores.id deudoresEnLaBase
+        distribucionAnterior = (>>= distribucionAnteriorDeEvento vieja.pagoMoneda)
+    pagadores <- distribucionAnterior <$> enLaBase vieja.distribucion_pagadores distribucionPagadores.id pagadoresEnLaBase
+    deudores <- distribucionAnterior <$> enLaBase vieja.distribucion_deudores distribucionDeudores.id deudoresEnLaBase
     pure (vieja, pagadores, deudores)
 
   (pagadoYConsumidoViejo, _) <- escribirPagadoYConsumido grupoId guardado resumen
@@ -1113,15 +1113,15 @@ datosDeFilaDePago fila pagadoYConsumido =
     , E.nombre = fila.pagoNombre
     , E.monto = dineroDeFila fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
     , E.fecha = fila.fecha
-    , E.reparto = repartoDeFilas pagadoYConsumido
+    , E.pagadoYConsumido = pagadoYConsumidoDeFilas pagadoYConsumido
     }
 
-repartoDeFilas :: [PagadoYConsumidoEnGasto] -> [E.RepartoDeParticipante]
-repartoDeFilas filas =
+pagadoYConsumidoDeFilas :: [PagadoYConsumidoEnGasto] -> [E.PagadoYConsumidoDeParticipante]
+pagadoYConsumidoDeFilas filas =
   filas
     & fmap
       ( \r ->
-          E.RepartoDeParticipante
+          E.PagadoYConsumidoDeParticipante
             { E.participante = ulidDeParticipante r.participante
             , E.pagado = dineroDeFila r.moneda r.pagado_en_unidades_minimas
             , E.consumido = dineroDeFila r.moneda r.consumido_en_unidades_minimas
@@ -1182,10 +1182,10 @@ parteDeEventoDesdeFila moneda item =
     , E.cuota = fromIntegral <$> item.cuota
     }
 
-formaAnterior :: M.Moneda -> DistribucionAnterior -> Maybe E.FormaDeRepartir
-formaAnterior moneda (DistribucionAnterior tipo partes) = case tipo of
-  "DistribucionPartes" -> Just $ E.formaPorPartes (fmap (parteDeEventoDesdeFila moneda) partes)
-  "Repartija" -> Just E.RepartoPorRepartija
+distribucionAnteriorDeEvento :: M.Moneda -> DistribucionAnterior -> Maybe E.DistribucionDeEvento
+distribucionAnteriorDeEvento moneda (DistribucionAnterior tipo partes) = case tipo of
+  "DistribucionPartes" -> Just $ E.distribucionPorPartes (fmap (parteDeEventoDesdeFila moneda) partes)
+  "Repartija" -> Just E.DistribucionPorRepartija
   _ -> Nothing
 
 borrarPartesDe :: ULID -> Pg [DistribucionPartesItem]
@@ -1530,10 +1530,10 @@ saveRepartijaClaim actor ubicacion repartijaClaim = do
         )
         (Just identity)
   _ <- borrarNoConsumio ubicacion.repartijaId claim'.participante
-  recalcularRepartija ubicacion $ \pago repartija reparto ->
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
     unless (null cambiados)
       $ registrarEvento ubicacion.grupoId actor
-      $ E.ItemReclamado (E.reclamoDeItem pago repartija reparto claim')
+      $ E.ItemReclamado (E.reclamoDeItem pago repartija pagadoYConsumido claim')
 
 marcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
 marcarNoConsumio actor ubicacion participanteId = do
@@ -1550,18 +1550,18 @@ marcarNoConsumio actor ubicacion participanteId = do
         )
         (onConflict anyConflict onConflictDoNothing)
         (Just identity)
-  recalcularRepartija ubicacion $ \pago _ reparto ->
+  recalcularRepartija ubicacion $ \pago _ pagadoYConsumido ->
     unless (null marcados)
       $ registrarEvento ubicacion.grupoId actor
-      $ E.NoConsumioMarcado (E.reclamoDeNoConsumio pago reparto participanteId)
+      $ E.NoConsumioMarcado (E.reclamoDeNoConsumio pago pagadoYConsumido participanteId)
 
 desmarcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
 desmarcarNoConsumio actor ubicacion participanteId = do
   desmarcado <- borrarNoConsumio ubicacion.repartijaId participanteId
-  recalcularRepartija ubicacion $ \pago _ reparto ->
+  recalcularRepartija ubicacion $ \pago _ pagadoYConsumido ->
     when desmarcado
       $ registrarEvento ubicacion.grupoId actor
-      $ E.NoConsumioDesmarcado (E.reclamoDeNoConsumio pago reparto participanteId)
+      $ E.NoConsumioDesmarcado (E.reclamoDeNoConsumio pago pagadoYConsumido participanteId)
 
 borrarNoConsumio :: ULID -> M.ParticipanteId -> Pg Bool
 borrarNoConsumio repartijaId participanteId = do
@@ -1581,7 +1581,7 @@ borrarNoConsumio repartijaId participanteId = do
 -- | Lo que le contesta al frontend una mutación de los claims de una
 -- repartija: la repartija como quedó, con el resumen de su gasto ya
 -- recalculado y guardado.
-recalcularRepartija :: UbicacionDeRepartija -> (M.Pago -> M.Repartija -> [E.CambioDeReparto] -> Pg ()) -> Pg M.RepartijaForFrontend
+recalcularRepartija :: UbicacionDeRepartija -> (M.Pago -> M.Repartija -> [E.CambioDePagadoYConsumido] -> Pg ()) -> Pg M.RepartijaForFrontend
 recalcularRepartija ubicacion despues = do
   (pago, cambios) <- recalcularResumenGasto ubicacion.grupoId ubicacion.pagoId
   case repartijaDePago ubicacion.repartijaId pago of
@@ -1679,11 +1679,11 @@ deleteRepartijaClaim actor ubicacion claimId = do
         db.repartija_claims
         (\c -> c.repartijaclaimId ==. val_ claimId)
         identity
-  recalcularRepartija ubicacion $ \pago repartija reparto ->
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
     forM_ borrados
       $ registrarEvento ubicacion.grupoId actor
       . E.ReclamoDeItemQuitado
-      . E.reclamoDeItem pago repartija reparto
+      . E.reclamoDeItem pago repartija pagadoYConsumido
       . claimDesdeFila
 
 -- | Recalcula y guarda el resumen de un gasto. Llamalo desde cualquier mutación
@@ -1691,13 +1691,13 @@ deleteRepartijaClaim actor ubicacion claimId = do
 -- una repartija, por ejemplo).
 -- Devuelve el gasto que leyó para recalcular, así quien la llama no lo tiene que
 -- volver a pedir.
-recalcularResumenGasto :: ULID -> ULID -> Pg (M.Pago, [E.CambioDeReparto])
+recalcularResumenGasto :: ULID -> ULID -> Pg (M.Pago, [E.CambioDePagadoYConsumido])
 recalcularResumenGasto grupoId pagoId = do
   pago <- fetchPago grupoId pagoId
   cambios <- recalcularPagadoYConsumido grupoId pago
   pure (pago, cambios)
 
-recalcularPagadoYConsumido :: ULID -> M.Pago -> Pg [E.CambioDeReparto]
+recalcularPagadoYConsumido :: ULID -> M.Pago -> Pg [E.CambioDePagadoYConsumido]
 recalcularPagadoYConsumido grupoId pago = do
   let resumen = M.getResumenGasto pago
   runUpdate
@@ -1706,7 +1706,7 @@ recalcularPagadoYConsumido grupoId pago = do
       (\p -> p.resumen <-. val_ (ResumenGuardado.resumen2Guardado resumen))
       (\p -> p.pagoId ==. val_ pago.pagoId)
   (viejas, nuevas) <- escribirPagadoYConsumido grupoId pago resumen
-  pure $ E.cambiosDeReparto pago.moneda (repartoDeFilas viejas) pago.moneda (repartoDeFilas nuevas)
+  pure $ E.cambiosDePagadoYConsumido pago.moneda (pagadoYConsumidoDeFilas viejas) pago.moneda (pagadoYConsumidoDeFilas nuevas)
 
 -- | Query fragment: the pago that owns a given repartija row, following
 -- distribución → pago (one repartija belongs to one distribución, which is

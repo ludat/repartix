@@ -1209,21 +1209,21 @@ jsonEncReclamoDeParticipante  val =
 
 
 
-type alias RepartoDeParticipante  =
+type alias PagadoYConsumidoDeParticipante  =
    { participante: ULID
    , pagado: Dinero
    , consumido: Dinero
    }
 
-jsonDecRepartoDeParticipante : Json.Decode.Decoder ( RepartoDeParticipante )
-jsonDecRepartoDeParticipante =
-   Json.Decode.succeed RepartoDeParticipante
+jsonDecPagadoYConsumidoDeParticipante : Json.Decode.Decoder ( PagadoYConsumidoDeParticipante )
+jsonDecPagadoYConsumidoDeParticipante =
+   Json.Decode.succeed PagadoYConsumidoDeParticipante
    |> required "participante" (jsonDecULID)
    |> required "pagado" (jsonDecDinero)
    |> required "consumido" (jsonDecDinero)
 
-jsonEncRepartoDeParticipante : RepartoDeParticipante -> Value
-jsonEncRepartoDeParticipante  val =
+jsonEncPagadoYConsumidoDeParticipante : PagadoYConsumidoDeParticipante -> Value
+jsonEncPagadoYConsumidoDeParticipante  val =
    Json.Encode.object
    [ ("participante", jsonEncULID val.participante)
    , ("pagado", jsonEncDinero val.pagado)
@@ -1237,7 +1237,7 @@ type alias DatosDePago  =
    , nombre: String
    , monto: Dinero
    , fecha: Day
-   , reparto: (List RepartoDeParticipante)
+   , pagadoYConsumido: (List PagadoYConsumidoDeParticipante)
    }
 
 jsonDecDatosDePago : Json.Decode.Decoder ( DatosDePago )
@@ -1247,7 +1247,7 @@ jsonDecDatosDePago =
    |> required "nombre" (Json.Decode.string)
    |> required "monto" (jsonDecDinero)
    |> required "fecha" (jsonDecDay)
-   |> required "reparto" (Json.Decode.list (jsonDecRepartoDeParticipante))
+   |> required "pagadoYConsumido" (Json.Decode.list (jsonDecPagadoYConsumidoDeParticipante))
 
 jsonEncDatosDePago : DatosDePago -> Value
 jsonEncDatosDePago  val =
@@ -1256,26 +1256,26 @@ jsonEncDatosDePago  val =
    , ("nombre", Json.Encode.string val.nombre)
    , ("monto", jsonEncDinero val.monto)
    , ("fecha", jsonEncDay val.fecha)
-   , ("reparto", (Json.Encode.list jsonEncRepartoDeParticipante) val.reparto)
+   , ("pagadoYConsumido", (Json.Encode.list jsonEncPagadoYConsumidoDeParticipante) val.pagadoYConsumido)
    ]
 
 
 
-type alias CambioDeReparto  =
+type alias CambioDePagadoYConsumido  =
    { participante: ULID
    , pagado: (Maybe (Cambio Dinero))
    , consumido: (Maybe (Cambio Dinero))
    }
 
-jsonDecCambioDeReparto : Json.Decode.Decoder ( CambioDeReparto )
-jsonDecCambioDeReparto =
-   Json.Decode.succeed CambioDeReparto
+jsonDecCambioDePagadoYConsumido : Json.Decode.Decoder ( CambioDePagadoYConsumido )
+jsonDecCambioDePagadoYConsumido =
+   Json.Decode.succeed CambioDePagadoYConsumido
    |> required "participante" (jsonDecULID)
    |> fnullable "pagado" (jsonDecCambio (jsonDecDinero))
    |> fnullable "consumido" (jsonDecCambio (jsonDecDinero))
 
-jsonEncCambioDeReparto : CambioDeReparto -> Value
-jsonEncCambioDeReparto  val =
+jsonEncCambioDePagadoYConsumido : CambioDePagadoYConsumido -> Value
+jsonEncCambioDePagadoYConsumido  val =
    Json.Encode.object
    [ ("participante", jsonEncULID val.participante)
    , ("pagado", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.pagado)
@@ -1284,23 +1284,23 @@ jsonEncCambioDeReparto  val =
 
 
 
-type FormaDeRepartir  =
-    RepartoPorPartes (List ParteDeEvento)
-    | RepartoPorRepartija 
+type DistribucionDeEvento  =
+    DistribucionPorPartes (List ParteDeEvento)
+    | DistribucionPorRepartija 
 
-jsonDecFormaDeRepartir : Json.Decode.Decoder ( FormaDeRepartir )
-jsonDecFormaDeRepartir =
-    let jsonDecDictFormaDeRepartir = Dict.fromList
-            [ ("RepartoPorPartes", Json.Decode.lazy (\_ -> Json.Decode.map RepartoPorPartes (Json.Decode.list (jsonDecParteDeEvento))))
-            , ("RepartoPorRepartija", Json.Decode.lazy (\_ -> Json.Decode.succeed RepartoPorRepartija))
+jsonDecDistribucionDeEvento : Json.Decode.Decoder ( DistribucionDeEvento )
+jsonDecDistribucionDeEvento =
+    let jsonDecDictDistribucionDeEvento = Dict.fromList
+            [ ("DistribucionPorPartes", Json.Decode.lazy (\_ -> Json.Decode.map DistribucionPorPartes (Json.Decode.list (jsonDecParteDeEvento))))
+            , ("DistribucionPorRepartija", Json.Decode.lazy (\_ -> Json.Decode.succeed DistribucionPorRepartija))
             ]
-    in  decodeSumObjectWithSingleField  "FormaDeRepartir" jsonDecDictFormaDeRepartir
+    in  decodeSumObjectWithSingleField  "DistribucionDeEvento" jsonDecDictDistribucionDeEvento
 
-jsonEncFormaDeRepartir : FormaDeRepartir -> Value
-jsonEncFormaDeRepartir  val =
+jsonEncDistribucionDeEvento : DistribucionDeEvento -> Value
+jsonEncDistribucionDeEvento  val =
     let keyval v = case v of
-                    RepartoPorPartes v1 -> ("RepartoPorPartes", encodeValue ((Json.Encode.list jsonEncParteDeEvento) v1))
-                    RepartoPorRepartija  -> ("RepartoPorRepartija", encodeValue (Json.Encode.list identity []))
+                    DistribucionPorPartes v1 -> ("DistribucionPorPartes", encodeValue ((Json.Encode.list jsonEncParteDeEvento) v1))
+                    DistribucionPorRepartija  -> ("DistribucionPorRepartija", encodeValue (Json.Encode.list identity []))
     in encodeSumObjectWithSingleField keyval val
 
 
@@ -1310,9 +1310,9 @@ type alias EdicionDePago  =
    , nombre: (Maybe (Cambio String))
    , monto: (Maybe (Cambio Dinero))
    , fecha: (Maybe (Cambio Day))
-   , pagadores: (Maybe (Cambio FormaDeRepartir))
-   , deudores: (Maybe (Cambio FormaDeRepartir))
-   , reparto: (List CambioDeReparto)
+   , pagadores: (Maybe (Cambio DistribucionDeEvento))
+   , deudores: (Maybe (Cambio DistribucionDeEvento))
+   , pagadoYConsumido: (List CambioDePagadoYConsumido)
    , participantes: (List ULID)
    }
 
@@ -1323,9 +1323,9 @@ jsonDecEdicionDePago =
    |> fnullable "nombre" (jsonDecCambio (Json.Decode.string))
    |> fnullable "monto" (jsonDecCambio (jsonDecDinero))
    |> fnullable "fecha" (jsonDecCambio (jsonDecDay))
-   |> fnullable "pagadores" (jsonDecCambio (jsonDecFormaDeRepartir))
-   |> fnullable "deudores" (jsonDecCambio (jsonDecFormaDeRepartir))
-   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+   |> fnullable "pagadores" (jsonDecCambio (jsonDecDistribucionDeEvento))
+   |> fnullable "deudores" (jsonDecCambio (jsonDecDistribucionDeEvento))
+   |> required "pagadoYConsumido" (Json.Decode.list (jsonDecCambioDePagadoYConsumido))
    |> required "participantes" (Json.Decode.list (jsonDecULID))
 
 jsonEncEdicionDePago : EdicionDePago -> Value
@@ -1335,9 +1335,9 @@ jsonEncEdicionDePago  val =
    , ("nombre", (maybeEncode ((jsonEncCambio (Json.Encode.string)))) val.nombre)
    , ("monto", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.monto)
    , ("fecha", (maybeEncode ((jsonEncCambio (jsonEncDay)))) val.fecha)
-   , ("pagadores", (maybeEncode ((jsonEncCambio (jsonEncFormaDeRepartir)))) val.pagadores)
-   , ("deudores", (maybeEncode ((jsonEncCambio (jsonEncFormaDeRepartir)))) val.deudores)
-   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   , ("pagadores", (maybeEncode ((jsonEncCambio (jsonEncDistribucionDeEvento)))) val.pagadores)
+   , ("deudores", (maybeEncode ((jsonEncCambio (jsonEncDistribucionDeEvento)))) val.deudores)
+   , ("pagadoYConsumido", (Json.Encode.list jsonEncCambioDePagadoYConsumido) val.pagadoYConsumido)
    , ("participantes", (Json.Encode.list jsonEncULID) val.participantes)
    ]
 
@@ -1349,7 +1349,7 @@ type alias ReclamoDeItem  =
    , item: RefItem
    , participante: ULID
    , cantidad: (Maybe Int)
-   , reparto: (List CambioDeReparto)
+   , pagadoYConsumido: (List CambioDePagadoYConsumido)
    }
 
 jsonDecReclamoDeItem : Json.Decode.Decoder ( ReclamoDeItem )
@@ -1360,7 +1360,7 @@ jsonDecReclamoDeItem =
    |> required "item" (jsonDecRefItem)
    |> required "participante" (jsonDecULID)
    |> fnullable "cantidad" (Json.Decode.int)
-   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+   |> required "pagadoYConsumido" (Json.Decode.list (jsonDecCambioDePagadoYConsumido))
 
 jsonEncReclamoDeItem : ReclamoDeItem -> Value
 jsonEncReclamoDeItem  val =
@@ -1370,7 +1370,7 @@ jsonEncReclamoDeItem  val =
    , ("item", jsonEncRefItem val.item)
    , ("participante", jsonEncULID val.participante)
    , ("cantidad", (maybeEncode (Json.Encode.int)) val.cantidad)
-   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   , ("pagadoYConsumido", (Json.Encode.list jsonEncCambioDePagadoYConsumido) val.pagadoYConsumido)
    ]
 
 
@@ -1378,7 +1378,7 @@ jsonEncReclamoDeItem  val =
 type alias ReclamoDeNoConsumio  =
    { pago: RefPago
    , participante: ULID
-   , reparto: (List CambioDeReparto)
+   , pagadoYConsumido: (List CambioDePagadoYConsumido)
    }
 
 jsonDecReclamoDeNoConsumio : Json.Decode.Decoder ( ReclamoDeNoConsumio )
@@ -1386,14 +1386,14 @@ jsonDecReclamoDeNoConsumio =
    Json.Decode.succeed ReclamoDeNoConsumio
    |> required "pago" (jsonDecRefPago)
    |> required "participante" (jsonDecULID)
-   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+   |> required "pagadoYConsumido" (Json.Decode.list (jsonDecCambioDePagadoYConsumido))
 
 jsonEncReclamoDeNoConsumio : ReclamoDeNoConsumio -> Value
 jsonEncReclamoDeNoConsumio  val =
    Json.Encode.object
    [ ("pago", jsonEncRefPago val.pago)
    , ("participante", jsonEncULID val.participante)
-   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   , ("pagadoYConsumido", (Json.Encode.list jsonEncCambioDePagadoYConsumido) val.pagadoYConsumido)
    ]
 
 
@@ -1435,7 +1435,7 @@ type alias EdicionDeRepartija  =
    { pago: RefPago
    , repartija: ULID
    , accion: AccionEnRepartija
-   , reparto: (List CambioDeReparto)
+   , pagadoYConsumido: (List CambioDePagadoYConsumido)
    }
 
 jsonDecEdicionDeRepartija : Json.Decode.Decoder ( EdicionDeRepartija )
@@ -1444,7 +1444,7 @@ jsonDecEdicionDeRepartija =
    |> required "pago" (jsonDecRefPago)
    |> required "repartija" (jsonDecULID)
    |> required "accion" (jsonDecAccionEnRepartija)
-   |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
+   |> required "pagadoYConsumido" (Json.Decode.list (jsonDecCambioDePagadoYConsumido))
 
 jsonEncEdicionDeRepartija : EdicionDeRepartija -> Value
 jsonEncEdicionDeRepartija  val =
@@ -1452,7 +1452,7 @@ jsonEncEdicionDeRepartija  val =
    [ ("pago", jsonEncRefPago val.pago)
    , ("repartija", jsonEncULID val.repartija)
    , ("accion", jsonEncAccionEnRepartija val.accion)
-   , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
+   , ("pagadoYConsumido", (Json.Encode.list jsonEncCambioDePagadoYConsumido) val.pagadoYConsumido)
    ]
 
 

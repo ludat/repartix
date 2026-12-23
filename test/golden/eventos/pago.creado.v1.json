@@ -7,7 +7,7 @@
       "unidades": 24000000
     },
     "nombre": "Cabaña",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "ARS",
@@ -62,7 +62,7 @@
       "unidades": 4550000
     },
     "nombre": "Supermercado",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "ARS",
@@ -106,7 +106,7 @@
       "unidades": 12000
     },
     "nombre": "Bodega Catena",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "USD",
@@ -161,7 +161,7 @@
       "unidades": 100000
     },
     "nombre": "Pago duplicado",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "ARS",
@@ -194,7 +194,7 @@
       "unidades": 6400000
     },
     "nombre": "Cena en el centro",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "ARS",

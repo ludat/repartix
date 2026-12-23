@@ -25,9 +25,9 @@ module Repartix.Evento (
   DatosDePago (..),
   DatosDeTransferencia (..),
   EdicionDeGrupo (..),
-  CambioDeReparto (..),
+  CambioDePagadoYConsumido (..),
   EdicionDePago (..),
-  FormaDeRepartir (..),
+  DistribucionDeEvento (..),
   PagoAnterior (..),
   ParteDeEvento (..),
   TasaDeEvento (..),
@@ -43,7 +43,7 @@ module Repartix.Evento (
   LecturaDeEvento (..),
   EventoIlegible (..),
   Novedades (..),
-  RepartoDeParticipante (..),
+  PagadoYConsumidoDeParticipante (..),
   PaginaDeEventos (..),
   ReclamoDeItem (..),
   ReclamoDeNoConsumio (..),
@@ -54,17 +54,17 @@ module Repartix.Evento (
   RefParticipante (..),
   TipoEvento (..),
   cambio,
-  cambiosDeReparto,
+  cambiosDePagadoYConsumido,
   datosDePago,
   datosDeTransferencia,
   edicionDeGrupo,
   edicionDePago,
-  formaDeRepartir,
-  formaPorPartes,
+  distribucionDeEvento,
+  distribucionPorPartes,
   edicionDeParticipante,
   edicionDeRepartija,
   edicionDeTransferencia,
-  repartoDePago,
+  pagadoYConsumidoDePago,
   refItem,
   refPago,
   actorReclamado,
@@ -249,7 +249,7 @@ data ReclamoDeParticipante = ReclamoDeParticipante
   }
   deriving (Show, Eq, Generic)
 
-data RepartoDeParticipante = RepartoDeParticipante
+data PagadoYConsumidoDeParticipante = PagadoYConsumidoDeParticipante
   { participante :: ULID
   , pagado :: Dinero
   , consumido :: Dinero
@@ -261,7 +261,7 @@ data DatosDePago = DatosDePago
   , nombre :: Text
   , monto :: Dinero
   , fecha :: Day
-  , reparto :: [RepartoDeParticipante]
+  , pagadoYConsumido :: [PagadoYConsumidoDeParticipante]
   }
   deriving (Show, Eq, Generic)
 
@@ -270,26 +270,26 @@ data EdicionDePago = EdicionDePago
   , nombre :: Maybe (Cambio Text)
   , monto :: Maybe (Cambio Dinero)
   , fecha :: Maybe (Cambio Day)
-  , pagadores :: Maybe (Cambio FormaDeRepartir)
-  , deudores :: Maybe (Cambio FormaDeRepartir)
-  , reparto :: [CambioDeReparto]
+  , pagadores :: Maybe (Cambio DistribucionDeEvento)
+  , deudores :: Maybe (Cambio DistribucionDeEvento)
+  , pagadoYConsumido :: [CambioDePagadoYConsumido]
   , participantes :: [ULID]
   }
   deriving (Show, Eq, Generic)
 
-data FormaDeRepartir
-  = RepartoPorPartes [ParteDeEvento]
-  | RepartoPorRepartija
+data DistribucionDeEvento
+  = DistribucionPorPartes [ParteDeEvento]
+  | DistribucionPorRepartija
   deriving (Show, Eq, Generic)
 
 data PagoAnterior = PagoAnterior
   { datos :: DatosDePago
-  , pagadores :: Maybe FormaDeRepartir
-  , deudores :: Maybe FormaDeRepartir
+  , pagadores :: Maybe DistribucionDeEvento
+  , deudores :: Maybe DistribucionDeEvento
   }
   deriving (Show, Eq, Generic)
 
-data CambioDeReparto = CambioDeReparto
+data CambioDePagadoYConsumido = CambioDePagadoYConsumido
   { participante :: ULID
   , pagado :: Maybe (Cambio Dinero)
   , consumido :: Maybe (Cambio Dinero)
@@ -302,14 +302,14 @@ data ReclamoDeItem = ReclamoDeItem
   , item :: RefItem
   , participante :: ULID
   , cantidad :: Maybe Int
-  , reparto :: [CambioDeReparto]
+  , pagadoYConsumido :: [CambioDePagadoYConsumido]
   }
   deriving (Show, Eq, Generic)
 
 data ReclamoDeNoConsumio = ReclamoDeNoConsumio
   { pago :: RefPago
   , participante :: ULID
-  , reparto :: [CambioDeReparto]
+  , pagadoYConsumido :: [CambioDePagadoYConsumido]
   }
   deriving (Show, Eq, Generic)
 
@@ -317,7 +317,7 @@ data EdicionDeRepartija = EdicionDeRepartija
   { pago :: RefPago
   , repartija :: ULID
   , accion :: AccionEnRepartija
-  , reparto :: [CambioDeReparto]
+  , pagadoYConsumido :: [CambioDePagadoYConsumido]
   }
   deriving (Show, Eq, Generic)
 
@@ -386,8 +386,8 @@ reclamoDeParticipante :: ULID -> Participante -> ReclamoDeParticipante
 reclamoDeParticipante userId participante =
   ReclamoDeParticipante{participante = refParticipante participante, userId}
 
-reclamoDeItem :: Pago -> Repartija -> [CambioDeReparto] -> RepartijaClaim -> ReclamoDeItem
-reclamoDeItem pago repartija reparto claim =
+reclamoDeItem :: Pago -> Repartija -> [CambioDePagadoYConsumido] -> RepartijaClaim -> ReclamoDeItem
+reclamoDeItem pago repartija pagadoYConsumido claim =
   ReclamoDeItem
     { pago = refPago pago
     , repartija = repartija.id
@@ -397,15 +397,15 @@ reclamoDeItem pago repartija reparto claim =
           & maybe RefItem{id = claim.itemId, nombre = "?"} refItem
     , participante = participanteId2ULID claim.participante
     , cantidad = claim.cantidad
-    , reparto
+    , pagadoYConsumido
     }
 
-reclamoDeNoConsumio :: Pago -> [CambioDeReparto] -> ParticipanteId -> ReclamoDeNoConsumio
-reclamoDeNoConsumio pago reparto participanteId =
+reclamoDeNoConsumio :: Pago -> [CambioDePagadoYConsumido] -> ParticipanteId -> ReclamoDeNoConsumio
+reclamoDeNoConsumio pago pagadoYConsumido participanteId =
   ReclamoDeNoConsumio
     { pago = refPago pago
     , participante = participanteId2ULID participanteId
-    , reparto
+    , pagadoYConsumido
     }
 
 datosDePago :: Pago -> DatosDePago
@@ -415,7 +415,7 @@ datosDePago p =
     , nombre = p.nombre
     , monto = dinero p.moneda p.monto
     , fecha = p.fecha
-    , reparto = repartoDePago p
+    , pagadoYConsumido = pagadoYConsumidoDePago p
     }
 
 datosDeTransferencia :: Transferencia -> DatosDeTransferencia
@@ -449,11 +449,11 @@ edicionDeParticipante viejo nuevo =
         , cambiaronDatosDeCobro = viejo.datosDeCobro /= nuevo.datosDeCobro
         }
 
-repartoDePago :: Pago -> [RepartoDeParticipante]
-repartoDePago pago =
+pagadoYConsumidoDePago :: Pago -> [PagadoYConsumidoDeParticipante]
+pagadoYConsumidoDePago pago =
   Map.unionWith sumar (porUlid (\monto -> (monto, 0)) resumen.pagado) (porUlid (\monto -> (0, monto)) resumen.consumido)
     & Map.toList
-    & fmap (\(participante, (pagado, consumido)) -> RepartoDeParticipante{participante, pagado = dinero pago.moneda pagado, consumido = dinero pago.moneda consumido})
+    & fmap (\(participante, (pagado, consumido)) -> PagadoYConsumidoDeParticipante{participante, pagado = dinero pago.moneda pagado, consumido = dinero pago.moneda consumido})
   where
     resumen = getResumenGasto pago
     porUlid armar netos =
@@ -482,13 +482,13 @@ tasaDeEvento t =
 cambioDeTasas :: Moneda -> [TasaDeCambio] -> CambioDeTasas
 cambioDeTasas moneda tasas = CambioDeTasas{moneda, tasas = fmap tasaDeEvento tasas}
 
-formaPorPartes :: [ParteDeEvento] -> FormaDeRepartir
-formaPorPartes = RepartoPorPartes . sortOn (.participante)
+distribucionPorPartes :: [ParteDeEvento] -> DistribucionDeEvento
+distribucionPorPartes = DistribucionPorPartes . sortOn (.participante)
 
-formaDeRepartir :: Moneda -> Distribucion -> FormaDeRepartir
-formaDeRepartir moneda distribucion = case distribucion.tipo of
-  TipoDistribucionPartes partes -> formaPorPartes (fmap (parteDeEvento moneda) partes.partes)
-  TipoDistribucionRepartija _ -> RepartoPorRepartija
+distribucionDeEvento :: Moneda -> Distribucion -> DistribucionDeEvento
+distribucionDeEvento moneda distribucion = case distribucion.tipo of
+  TipoDistribucionPartes partes -> distribucionPorPartes (fmap (parteDeEvento moneda) partes.partes)
+  TipoDistribucionRepartija _ -> DistribucionPorRepartija
 
 edicionDePago :: PagoAnterior -> Pago -> Maybe EdicionDePago
 edicionDePago anterior pagoNuevo =
@@ -496,44 +496,44 @@ edicionDePago anterior pagoNuevo =
   where
     viejo = anterior.datos
     nuevo = datosDePago pagoNuevo
-    cambioDeForma antes despues = antes >>= \a -> cambio a (formaDeRepartir pagoNuevo.moneda despues)
+    cambioDeDistribucion antes despues = antes >>= \a -> cambio a (distribucionDeEvento pagoNuevo.moneda despues)
     edicion =
       EdicionDePago
         { pago = RefPago{id = nuevo.id, nombre = nuevo.nombre}
         , nombre = cambio viejo.nombre nuevo.nombre
         , monto = cambio viejo.monto nuevo.monto
         , fecha = cambio viejo.fecha nuevo.fecha
-        , pagadores = cambioDeForma anterior.pagadores pagoNuevo.pagadores
-        , deudores = cambioDeForma anterior.deudores pagoNuevo.deudores
-        , reparto = cambiosDeReparto viejo.monto.moneda viejo.reparto nuevo.monto.moneda nuevo.reparto
-        , participantes = sort $ ordNub $ fmap (.participante) (viejo.reparto <> nuevo.reparto)
+        , pagadores = cambioDeDistribucion anterior.pagadores pagoNuevo.pagadores
+        , deudores = cambioDeDistribucion anterior.deudores pagoNuevo.deudores
+        , pagadoYConsumido = cambiosDePagadoYConsumido viejo.monto.moneda viejo.pagadoYConsumido nuevo.monto.moneda nuevo.pagadoYConsumido
+        , participantes = sort $ ordNub $ fmap (.participante) (viejo.pagadoYConsumido <> nuevo.pagadoYConsumido)
         }
     hayCambios =
       or
         [ isJust edicion.nombre
         , isJust edicion.monto
         , isJust edicion.fecha
-        , not (null edicion.reparto)
+        , not (null edicion.pagadoYConsumido)
         ]
 
-cambiosDeReparto :: Moneda -> [RepartoDeParticipante] -> Moneda -> [RepartoDeParticipante] -> [CambioDeReparto]
-cambiosDeReparto monedaVieja viejo monedaNueva nuevo =
-  mapMaybe cambioDeReparto (Map.keys (Map.union porParticipanteViejo porParticipanteNuevo))
+cambiosDePagadoYConsumido :: Moneda -> [PagadoYConsumidoDeParticipante] -> Moneda -> [PagadoYConsumidoDeParticipante] -> [CambioDePagadoYConsumido]
+cambiosDePagadoYConsumido monedaVieja viejo monedaNueva nuevo =
+  mapMaybe cambioDePagadoYConsumido (Map.keys (Map.union porParticipanteViejo porParticipanteNuevo))
   where
     porParticipante = Map.fromList . fmap (\p -> (p.participante, p))
     porParticipanteViejo = porParticipante viejo
     porParticipanteNuevo = porParticipante nuevo
 
-    cambioDeReparto :: ULID -> Maybe CambioDeReparto
-    cambioDeReparto participante =
-      let nada moneda = RepartoDeParticipante{participante, pagado = Dinero{moneda, unidades = 0}, consumido = Dinero{moneda, unidades = 0}}
+    cambioDePagadoYConsumido :: ULID -> Maybe CambioDePagadoYConsumido
+    cambioDePagadoYConsumido participante =
+      let nada moneda = PagadoYConsumidoDeParticipante{participante, pagado = Dinero{moneda, unidades = 0}, consumido = Dinero{moneda, unidades = 0}}
           antes = Map.findWithDefault (nada monedaVieja) participante porParticipanteViejo
           despues = Map.findWithDefault (nada monedaNueva) participante porParticipanteNuevo
           pagado = cambioDeDinero antes.pagado despues.pagado
           consumido = cambioDeDinero antes.consumido despues.consumido
       in if isNothing pagado && isNothing consumido
            then Nothing
-           else Just CambioDeReparto{participante, pagado, consumido}
+           else Just CambioDePagadoYConsumido{participante, pagado, consumido}
 
     cambioDeDinero :: Dinero -> Dinero -> Maybe (Cambio Dinero)
     cambioDeDinero antes despues
@@ -569,8 +569,8 @@ edicionDeTransferencia vieja nueva =
 -- Los items que ya estaban se buscan en @antes@ (el que se reparte o se une
 -- desaparece en @despues@); el que la acción crea, y el nombre del unido, en
 -- @despues@, donde el nombre ya está limpio.
-edicionDeRepartija :: ULID -> Pago -> [CambioDeReparto] -> Repartija -> Repartija -> AccionDeRepartija -> EdicionDeRepartija
-edicionDeRepartija nuevoItemId pago reparto antes despues accion =
+edicionDeRepartija :: ULID -> Pago -> [CambioDePagadoYConsumido] -> Repartija -> Repartija -> AccionDeRepartija -> EdicionDeRepartija
+edicionDeRepartija nuevoItemId pago pagadoYConsumido antes despues accion =
   EdicionDeRepartija
     { pago = refPago pago
     , repartija = antes.id
@@ -582,7 +582,7 @@ edicionDeRepartija nuevoItemId pago reparto antes despues accion =
         AgregarItem _ monto cantidad -> ItemAgregado (deDespues nuevoItemId) (dinero pago.moneda monto) cantidad
         UnirItems itemId otroId _ ->
           ItemsUnidos (deAntes itemId) (deAntes otroId) (deDespues itemId).nombre
-    , reparto
+    , pagadoYConsumido
     }
   where
     deAntes = buscarEn antes
@@ -608,10 +608,10 @@ Elm.deriveBoth Elm.defaultOptions ''DatosDeGrupo
 Elm.deriveBoth Elm.defaultOptions ''EdicionDeGrupo
 Elm.deriveBoth Elm.defaultOptions ''EdicionDeParticipante
 Elm.deriveBoth Elm.defaultOptions ''ReclamoDeParticipante
-Elm.deriveBoth Elm.defaultOptions ''RepartoDeParticipante
+Elm.deriveBoth Elm.defaultOptions ''PagadoYConsumidoDeParticipante
 Elm.deriveBoth Elm.defaultOptions ''DatosDePago
-Elm.deriveBoth Elm.defaultOptions ''CambioDeReparto
-Elm.deriveBoth Elm.defaultOptions ''FormaDeRepartir
+Elm.deriveBoth Elm.defaultOptions ''CambioDePagadoYConsumido
+Elm.deriveBoth Elm.defaultOptions ''DistribucionDeEvento
 Elm.deriveBoth Elm.defaultOptions ''EdicionDePago
 Elm.deriveBoth Elm.defaultOptions ''ReclamoDeItem
 Elm.deriveBoth Elm.defaultOptions ''ReclamoDeNoConsumio

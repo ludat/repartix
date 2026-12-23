@@ -84,8 +84,8 @@ pagoAnterior :: Pago -> PagoAnterior
 pagoAnterior p =
   PagoAnterior
     { datos = datosDePago p
-    , pagadores = Just (formaDeRepartir p.moneda p.pagadores)
-    , deudores = Just (formaDeRepartir p.moneda p.deudores)
+    , pagadores = Just (distribucionDeEvento p.moneda p.pagadores)
+    , deudores = Just (distribucionDeEvento p.moneda p.deudores)
     }
 
 -- | El JSON de lo que se guarda en @eventos_grupo.payload@.
@@ -109,23 +109,23 @@ spec = do
 
     it "un pago" $
       PagoBorrado (datosDePago pago)
-        `debeGuardarseComo` [i|{"id":"0000000000000000000000000A","nombre":"Cena","monto":{"moneda":"ARS","unidades":1500},"fecha":"2026-01-01","reparto":[{"participante":"00000000000000000000000001","pagado":{"moneda":"ARS","unidades":1500},"consumido":{"moneda":"ARS","unidades":750}},{"participante":"00000000000000000000000002","pagado":{"moneda":"ARS","unidades":0},"consumido":{"moneda":"ARS","unidades":750}}]}|]
+        `debeGuardarseComo` [i|{"id":"0000000000000000000000000A","nombre":"Cena","monto":{"moneda":"ARS","unidades":1500},"fecha":"2026-01-01","pagadoYConsumido":[{"participante":"00000000000000000000000001","pagado":{"moneda":"ARS","unidades":1500},"consumido":{"moneda":"ARS","unidades":750}},{"participante":"00000000000000000000000002","pagado":{"moneda":"ARS","unidades":0},"consumido":{"moneda":"ARS","unidades":750}}]}|]
 
-    it "una edición de pago con cambios en el reparto" $
-      PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = Nothing, deudores = Nothing, reparto = [CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}], participantes = [juan.id, ana.id]})
-        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"nombre":null,"monto":null,"fecha":null,"pagadores":null,"deudores":null,"reparto":[{"participante":"00000000000000000000000002","pagado":null,"consumido":{"antes":{"moneda":"ARS","unidades":750},"despues":{"moneda":"ARS","unidades":0}}}],"participantes":["00000000000000000000000001","00000000000000000000000002"]}|]
+    it "una edición de pago con cambios en lo que pagó y consumió cada uno" $
+      PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = Nothing, deudores = Nothing, pagadoYConsumido = [CambioDePagadoYConsumido{participante = ana.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}], participantes = [juan.id, ana.id]})
+        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"nombre":null,"monto":null,"fecha":null,"pagadores":null,"deudores":null,"pagadoYConsumido":[{"participante":"00000000000000000000000002","pagado":null,"consumido":{"antes":{"moneda":"ARS","unidades":750},"despues":{"moneda":"ARS","unidades":0}}}],"participantes":["00000000000000000000000001","00000000000000000000000002"]}|]
 
-    it "una edición de pago con cambios en la forma de repartir" $
-      PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = cambio RepartoPorRepartija (RepartoPorPartes [fijo 1500 juan.id]), deudores = Nothing, reparto = [], participantes = []})
-        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"nombre":null,"monto":null,"fecha":null,"pagadores":{"antes":{"RepartoPorRepartija":[]},"despues":{"RepartoPorPartes":[{"participante":"00000000000000000000000001","montoFijo":{"moneda":"ARS","unidades":1500},"cuota":null}]}},"deudores":null,"reparto":[],"participantes":[]}|]
+    it "una edición de pago con cambios en la distribución" $
+      PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = cambio DistribucionPorRepartija (DistribucionPorPartes [fijo 1500 juan.id]), deudores = Nothing, pagadoYConsumido = [], participantes = []})
+        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"nombre":null,"monto":null,"fecha":null,"pagadores":{"antes":{"DistribucionPorRepartija":[]},"despues":{"DistribucionPorPartes":[{"participante":"00000000000000000000000001","montoFijo":{"moneda":"ARS","unidades":1500},"cuota":null}]}},"deudores":null,"pagadoYConsumido":[],"participantes":[]}|]
 
     it "los campos Maybe que faltan se leen como Nothing" $
-      (leerEvento "pago.editado.v1" =<< maybeToRight "JSON inválido" (Aeson.decode [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"reparto":[],"participantes":[]}|]))
-        `shouldBe` Right (PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = Nothing, deudores = Nothing, reparto = [], participantes = []}))
+      (leerEvento "pago.editado.v1" =<< maybeToRight "JSON inválido" (Aeson.decode [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"pagadoYConsumido":[],"participantes":[]}|]))
+        `shouldBe` Right (PagoEditado (EdicionDePago{pago = refPago pago, nombre = Nothing, monto = Nothing, fecha = Nothing, pagadores = Nothing, deudores = Nothing, pagadoYConsumido = [], participantes = []}))
 
     it "una acción de repartija" $
-      RepartijaEditada (EdicionDeRepartija{pago = refPago pago, repartija = repartija.id, accion = UnidadesAgregadas (RefItem (fakeUlid 31) "Cerveza") 2, reparto = []})
-        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"repartija":"0000000000000000000000000Y","accion":{"UnidadesAgregadas":[{"id":"0000000000000000000000000Z","nombre":"Cerveza"},2]},"reparto":[]}|]
+      RepartijaEditada (EdicionDeRepartija{pago = refPago pago, repartija = repartija.id, accion = UnidadesAgregadas (RefItem (fakeUlid 31) "Cerveza") 2, pagadoYConsumido = []})
+        `debeGuardarseComo` [i|{"pago":{"id":"0000000000000000000000000A","nombre":"Cena"},"repartija":"0000000000000000000000000Y","accion":{"UnidadesAgregadas":[{"id":"0000000000000000000000000Z","nombre":"Cerveza"},2]},"pagadoYConsumido":[]}|]
 
   describe "edicionDeGrupo" $ do
     it "es Nothing si no cambió nada" $ do
@@ -150,33 +150,33 @@ spec = do
         `shouldBe` Nothing
 
     it "lleva lo que pagó y lo que consumió antes y después cada participante al que le cambió" $
-      ((.reparto) <$> edicionDePagos pago (conPago pago.nombre pago.pagadores (distribucionMontoEquitativo [ParticipanteId ana.id])))
+      ((.pagadoYConsumido) <$> edicionDePagos pago (conPago pago.nombre pago.pagadores (distribucionMontoEquitativo [ParticipanteId ana.id])))
         `shouldBe` Just
-          [ CambioDeReparto{participante = juan.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}
-          , CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio (ars 750) (ars 1500)}
+          [ CambioDePagadoYConsumido{participante = juan.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}
+          , CambioDePagadoYConsumido{participante = ana.id, pagado = Nothing, consumido = cambio (ars 750) (ars 1500)}
           ]
 
     it "no lleva a los participantes a los que no les cambió nada" $ do
       let carlos = Participante{id = fakeUlid 3, nombre = "Carlos", user = Nothing, datosDeCobro = Nothing}
           sinJuan = distribucionMontosEspecificos [(ParticipanteId ana.id, mkMonto 2 750), (ParticipanteId carlos.id, mkMonto 2 750)]
-      ((.reparto) <$> edicionDePagos pago (conPago pago.nombre pago.pagadores sinJuan))
+      ((.pagadoYConsumido) <$> edicionDePagos pago (conPago pago.nombre pago.pagadores sinJuan))
         `shouldBe` Just
-          [ CambioDeReparto{participante = juan.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}
-          , CambioDeReparto{participante = carlos.id, pagado = Nothing, consumido = cambio (ars 0) (ars 750)}
+          [ CambioDePagadoYConsumido{participante = juan.id, pagado = Nothing, consumido = cambio (ars 750) (ars 0)}
+          , CambioDePagadoYConsumido{participante = carlos.id, pagado = Nothing, consumido = cambio (ars 0) (ars 750)}
           ]
 
     it "lleva el cambio aunque el neto quede igual" $ do
       let soloJuan = distribucionMontoEquitativo [ParticipanteId juan.id]
           soloAna = distribucionMontoEquitativo [ParticipanteId ana.id]
-      ((.reparto) <$> edicionDePagos (conPago pago.nombre soloJuan soloJuan) (conPago pago.nombre soloAna soloAna))
+      ((.pagadoYConsumido) <$> edicionDePagos (conPago pago.nombre soloJuan soloJuan) (conPago pago.nombre soloAna soloAna))
         `shouldBe` Just
-          [ CambioDeReparto{participante = juan.id, pagado = cambio (ars 1500) (ars 0), consumido = cambio (ars 1500) (ars 0)}
-          , CambioDeReparto{participante = ana.id, pagado = cambio (ars 0) (ars 1500), consumido = cambio (ars 0) (ars 1500)}
+          [ CambioDePagadoYConsumido{participante = juan.id, pagado = cambio (ars 1500) (ars 0), consumido = cambio (ars 1500) (ars 0)}
+          , CambioDePagadoYConsumido{participante = ana.id, pagado = cambio (ars 0) (ars 1500), consumido = cambio (ars 0) (ars 1500)}
           ]
 
     it "si cambia la moneda, a quien no pagó no le cambia lo pagado" $ do
       let enDolares = Pago{pagoId = pago.pagoId, monto = pago.monto, moneda = USD, nombre = pago.nombre, fecha = pago.fecha, pagadores = pago.pagadores, deudores = pago.deudores}
-          deAna = find (\c -> c.participante == ana.id) . (.reparto) =<< edicionDePagos pago enDolares
+          deAna = find (\c -> c.participante == ana.id) . (.pagadoYConsumido) =<< edicionDePagos pago enDolares
       ((.pagado) =<< deAna) `shouldBe` Nothing
       ((.consumido) =<< deAna)
         `shouldBe` Just Cambio{antes = ars 750, despues = Dinero{moneda = USD, unidades = UnidadesMinimas 750}}
@@ -191,7 +191,7 @@ spec = do
             , fecha = Nothing
             , pagadores = Nothing
             , deudores = Nothing
-            , reparto = []
+            , pagadoYConsumido = []
             , participantes = [juan.id, ana.id]
             }
 
@@ -199,8 +199,8 @@ spec = do
       ((.deudores) =<< edicionDePagos pago (conPago pago.nombre pago.pagadores (distribucionPartes [Ponderado 2 (ParticipanteId juan.id), Ponderado 1 (ParticipanteId ana.id)])))
         `shouldBe` Just
           ( Cambio
-              { antes = RepartoPorPartes [ponderado 1 juan.id, ponderado 1 ana.id]
-              , despues = RepartoPorPartes [ponderado 2 juan.id, ponderado 1 ana.id]
+              { antes = DistribucionPorPartes [ponderado 1 juan.id, ponderado 1 ana.id]
+              , despues = DistribucionPorPartes [ponderado 2 juan.id, ponderado 1 ana.id]
               }
           )
 
@@ -255,7 +255,7 @@ spec = do
 
   describe "entidadDeEvento" $ do
     it "lo de una repartija es del pago" $
-      entidadDeEvento (NoConsumioMarcado ReclamoDeNoConsumio{pago = refPago pago, participante = ana.id, reparto = []})
+      entidadDeEvento (NoConsumioMarcado ReclamoDeNoConsumio{pago = refPago pago, participante = ana.id, pagadoYConsumido = []})
         `shouldBe` Just pago.pagoId
 
   describe "edicionDePago cuando el reparto da lo mismo" $ do

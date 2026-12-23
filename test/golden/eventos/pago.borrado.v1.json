@@ -7,7 +7,7 @@
       "unidades": 100000
     },
     "nombre": "Pago duplicado",
-    "reparto": [
+    "pagadoYConsumido": [
       {
         "pagado": {
           "moneda": "ARS",
