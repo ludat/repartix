@@ -132,18 +132,38 @@ spec = do
                            { pago = RefPago{id = pago.pagoId, nombre = "Cena del sábado"}
                            , nombre = cambio "Cena" "Cena del sábado"
                            , monto = Nothing
-                           , moneda = Nothing
                            , fecha = Nothing
+                           , pagadores = Nothing
+                           , deudores = cambio (formaDe [MontoFijo 100 (ParticipanteId juan.id)]) (formaDe [MontoFijo 100 (ParticipanteId carlos.id)])
                            , reparto =
                                sortOn
                                  (.participante)
-                                 [ CambioDeReparto{participante = juan.id, pagado = Nothing, consumido = cambio 100 0}
-                                 , CambioDeReparto{participante = carlos.id, pagado = Nothing, consumido = cambio 0 100}
+                                 [ CambioDeReparto{participante = juan.id, pagado = Nothing, consumido = cambio (ars 10000) (ars 0)}
+                                 , CambioDeReparto{participante = carlos.id, pagado = Nothing, consumido = cambio (ars 0) (ars 10000)}
                                  ]
                            , participantes = sort [ana.id, juan.id, carlos.id]
                            }
                      )
                    ]
+
+    it "editar las partes de un pago sin cambiar sus ids registra cómo se repartía antes" $ \(RunDb runDb) -> do
+      (grupo, ana, juan) <- runDb grupoDeDos
+      pago <- runDb $ savePago sinActor grupo.id (gastoEntre ana juan)
+      let nuevasPartes = [Ponderado 1 (ParticipanteId ana.id), Ponderado 1 (ParticipanteId juan.id)]
+          deudores = case pago.deudores.tipo of
+            TipoDistribucionPartes partes -> Distribucion pago.deudores.id $ TipoDistribucionPartes $ DistribucionPartes partes.id nuevasPartes
+            _ -> panic "esperaba partes en deudores"
+      eventos <- runDb $ loQueRegistra grupo.id $ savePago actorDePrueba grupo.id (conDeudores deudores pago)
+      fmap (\(_, evento) -> deudoresDeLaEdicion evento) eventos
+        `shouldBe` [cambio (formaDe [MontoFijo 100 (ParticipanteId juan.id)]) (formaDe nuevasPartes)]
+
+    it "pasar un pago a repartija sin cambiar el id de su distribución registra cómo se repartía antes" $ \(RunDb runDb) -> do
+      (grupo, ana, juan) <- runDb grupoDeDos
+      pago <- runDb $ savePago sinActor grupo.id (gastoEntre ana juan)
+      let repartija = (conRepartija ana).deudores.tipo
+      eventos <- runDb $ loQueRegistra grupo.id $ savePago actorDePrueba grupo.id (conDeudores (Distribucion pago.deudores.id repartija) pago)
+      fmap (\(_, evento) -> deudoresDeLaEdicion evento) eventos
+        `shouldBe` [cambio (formaDe [MontoFijo 100 (ParticipanteId juan.id)]) RepartoPorRepartija]
 
     it "guardar un pago sin cambios no registra nada" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
@@ -178,7 +198,7 @@ spec = do
         _ <- enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
         enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
       eventos
-        `shouldBe` [(actorDePrueba, ItemReclamado ReclamoDeItem{pago = refPago pago, item = refItem item, participante = ana.id, cantidad = Just 1, reparto = [CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio 0 25}]})]
+        `shouldBe` [(actorDePrueba, ItemReclamado ReclamoDeItem{pago = refPago pago, repartija = repartija.id, item = refItem item, participante = ana.id, cantidad = Just 1, reparto = [CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio (ars 0) (ars 2500)}]})]
 
     it "quitar un reclamo" $ \(RunDb runDb) -> do
       (grupo, ana, _) <- runDb grupoDeDos
@@ -189,7 +209,7 @@ spec = do
       let claim = unico conClaim.repartija.claims
       eventos <- runDb $ loQueRegistra grupo.id $ enRepartijaDelClaim claim.id (deleteRepartijaClaim actorDePrueba)
       eventos
-        `shouldBe` [(actorDePrueba, ReclamoDeItemQuitado ReclamoDeItem{pago = refPago pago, item = refItem item, participante = ana.id, cantidad = Nothing, reparto = [CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio 100 0}]})]
+        `shouldBe` [(actorDePrueba, ReclamoDeItemQuitado ReclamoDeItem{pago = refPago pago, repartija = repartija.id, item = refItem item, participante = ana.id, cantidad = Nothing, reparto = [CambioDeReparto{participante = ana.id, pagado = Nothing, consumido = cambio (ars 10000) (ars 0)}]})]
 
     it "marcar y desmarcar que alguien no consumió registran solo cuando cambia" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
@@ -215,7 +235,7 @@ spec = do
         ubicacion <- fetchUbicacionDeRepartija repartija.id >>= maybe (panic "sin repartija") pure
         aplicarAccionDeRepartija actorDePrueba ubicacion (AgregarUnidades item.id 2)
       eventos
-        `shouldBe` [(actorDePrueba, RepartijaEditada EdicionDeRepartija{pago = refPago pago, accion = UnidadesAgregadas (refItem item) 2, reparto = []})]
+        `shouldBe` [(actorDePrueba, RepartijaEditada EdicionDeRepartija{pago = refPago pago, repartija = repartija.id, accion = UnidadesAgregadas (refItem item) 2, reparto = []})]
 
   describe "congelamiento" $ do
     it "congelar registra un solo evento aunque cree transferencias, y descongelar otro" $ \(RunDb runDb) -> do
@@ -242,7 +262,7 @@ spec = do
         guardadas <- guardarTasasDeCambio actorDePrueba grupo.id ARS [tasa]
         _ <- guardarTasasDeCambio actorDePrueba grupo.id ARS [tasa]
         pure guardadas
-      eventos `shouldBe` [(actorDePrueba, TasasDeCambioActualizadas CambioDeTasas{moneda = ARS, tasas = guardadas})]
+      eventos `shouldBe` [(actorDePrueba, TasasDeCambioActualizadas (cambioDeTasas ARS guardadas))]
 
   describe "registrar un evento no agrega lecturas" $ do
     let mismasQueriesSalvoElEvento conEvento sinEvento =
@@ -297,7 +317,6 @@ spec = do
                                 , from = cambio ana.id juan.id
                                 , to = cambio juan.id ana.id
                                 , monto = Nothing
-                                , moneda = Nothing
                                 }
                           , TransferenciaSaldada (datos creada)
                           , TransferenciaDesaldada (datos creada)
@@ -313,7 +332,12 @@ unico = \case
   _ -> panic "se esperaba uno solo"
 
 eventosDe :: ULID -> Pg [(Actor, TipoEvento)]
-eventosDe grupoId = fmap (\e -> (e.actor, e.evento)) <$> eventosRecientes grupoId
+eventosDe grupoId = fmap (\e -> (e.actor, legible e.evento)) <$> eventosRecientes grupoId
+
+legible :: LecturaDeEvento -> TipoEvento
+legible = \case
+  Legible evento -> evento
+  Ilegible ilegible -> panic ("evento ilegible: " <> ilegible.tipo <> " " <> ilegible.contenido)
 
 conLoQueRegistra :: ULID -> Pg a -> Pg (a, [(Actor, TipoEvento)])
 conLoQueRegistra grupoId accion =
@@ -327,7 +351,7 @@ conLoQueGuarda grupoId accion = do
   antes <- fmap (.id) <$> eventosRecientes grupoId
   resultado <- accion
   despues <- eventosRecientes grupoId
-  pure (resultado, [(e.actor, interesados e.evento, e.evento) | e <- despues, e.id `notElem` antes])
+  pure (resultado, [(e.actor, interesados (legible e.evento), legible e.evento) | e <- despues, e.id `notElem` antes])
 
 grupoDeDos :: Pg (Grupo, Participante, Participante)
 grupoDeDos = do
@@ -368,6 +392,29 @@ repartijaDe :: Pago -> Repartija
 repartijaDe pago = case pago.deudores.tipo of
   TipoDistribucionRepartija r -> r
   _ -> panic "esperaba una repartija en deudores"
+
+conDeudores :: Distribucion -> Pago -> Pago
+conDeudores deudores pago =
+  Pago
+    { pagoId = pago.pagoId
+    , monto = pago.monto
+    , moneda = pago.moneda
+    , nombre = pago.nombre
+    , fecha = pago.fecha
+    , pagadores = pago.pagadores
+    , deudores
+    }
+
+ars :: Integer -> Dinero
+ars unidades = Dinero{moneda = ARS, unidades = UnidadesMinimas unidades}
+
+formaDe :: [Parte] -> FormaDeRepartir
+formaDe = formaPorPartes . fmap (parteDeEvento ARS)
+
+deudoresDeLaEdicion :: TipoEvento -> Maybe (Cambio FormaDeRepartir)
+deudoresDeLaEdicion = \case
+  PagoEditado edicion -> edicion.deudores
+  _ -> Nothing
 
 conIdYNombre :: ULID -> Text -> Pago -> Pago
 conIdYNombre pagoId nombre pago =

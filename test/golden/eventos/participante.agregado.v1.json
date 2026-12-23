@@ -1,0 +1,37 @@
+[
+  {
+    "userId": null,
+    "participante": {
+      "id": "01MAGD7R8RE2CATVEW0EWSTVXH",
+      "nombre": "Beto"
+    }
+  },
+  {
+    "userId": null,
+    "participante": {
+      "id": "01MAGD7R97D9X8YR2BJ0D9R7AD",
+      "nombre": "Carla"
+    }
+  },
+  {
+    "userId": null,
+    "participante": {
+      "id": "01MAGD7R9QSQ8BBDG64PED4KH7",
+      "nombre": "Diego"
+    }
+  },
+  {
+    "userId": null,
+    "participante": {
+      "id": "01MAGD7RA8BAH2V2YGZGCAD2VV",
+      "nombre": "Participante de más"
+    }
+  },
+  {
+    "userId": "01MAF61EGE09X924A03M0HX03T",
+    "participante": {
+      "id": "01MAGD7TME14K8ATZC23QACSK1",
+      "nombre": "Ana (cuenta)"
+    }
+  }
+]

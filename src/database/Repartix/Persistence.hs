@@ -97,6 +97,8 @@ module Repartix.Persistence (
 ) where
 
 import Conferer qualified
+import Data.Aeson qualified as Aeson
+import Data.ByteString.Lazy qualified as LBS
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Pool qualified as Pool
@@ -117,6 +119,7 @@ import Preludat
 import Repartix qualified as M
 import Repartix.Evento qualified as E
 import Repartix.FechaActual (MonadFechaActual (..))
+import Repartix.Persistence.FormatoDeEvento (entidadDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Migration_2026_05_26_FixDates qualified as FixDates
 import Repartix.Persistence.Pg
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado (..))
@@ -634,17 +637,16 @@ fetchDistribucionPartesItems moneda distribucionPartesId = do
     item <- all_ db.distribuciones_partes_items
     guard_ (item.distribucion ==. DistribucionPartesId (val_ distribucionPartesId))
     pure item
-  pure
-    $ items
-    & fmap
-      ( \item ->
-          let participante = M.ParticipanteId $ case item.participante of ParticipanteId ulid -> ulid
-          in case (desdeUnidadesMinimasMaybe moneda item.monto_en_unidades_minimas, item.cuota) of
-               (Just monto, Just cuota) -> M.PonderadoYMontoFijo monto (fromIntegral cuota) participante
-               (Just monto, Nothing) -> M.MontoFijo monto participante
-               (Nothing, Just cuota) -> M.Ponderado (fromIntegral cuota) participante
-               (Nothing, Nothing) -> panic $ "DistribucionPartesItem sin monto ni cuota: " <> show item.id
-      )
+  pure $ fmap (parteDesdeFila moneda) items
+
+parteDesdeFila :: M.Moneda -> DistribucionPartesItem -> M.Parte
+parteDesdeFila moneda item =
+  let participante = M.ParticipanteId $ case item.participante of ParticipanteId ulid -> ulid
+  in case (desdeUnidadesMinimasMaybe moneda item.monto_en_unidades_minimas, item.cuota) of
+       (Just monto, Just cuota) -> M.PonderadoYMontoFijo monto (fromIntegral cuota) participante
+       (Just monto, Nothing) -> M.MontoFijo monto participante
+       (Nothing, Just cuota) -> M.Ponderado (fromIntegral cuota) participante
+       (Nothing, Nothing) -> panic $ "DistribucionPartesItem sin monto ni cuota: " <> show item.id
 
 fetchDistribucion :: M.Moneda -> ULID -> Pg (Maybe M.Distribucion)
 fetchDistribucion moneda distribucionId = do
@@ -1055,8 +1057,8 @@ savePago actor grupoId pagoWithoutId = do
   forM_ filaVieja $ \fila ->
     when (fila.pagoGrupo /= GrupoId grupoId) $ liftIO $ throwIO PagoDeOtroGrupo
 
-  distribucionPagadores <- saveDistribucion pago.moneda pago.pagadores
-  distribucionDeudores <- saveDistribucion pago.moneda pago.deudores
+  (distribucionPagadores, pagadoresEnLaBase) <- saveDistribucion pago.moneda pago.pagadores
+  (distribucionDeudores, deudoresEnLaBase) <- saveDistribucion pago.moneda pago.deudores
 
   let guardado =
         pago
@@ -1085,18 +1087,21 @@ savePago actor grupoId pagoWithoutId = do
       (conflictingFields (\p -> p.pagoId))
       onConflictUpdateAll
 
-  forM_ filaVieja $ \vieja -> do
-    let DistribucionId viejaPagadores = vieja.distribucion_pagadores
-        DistribucionId viejaDeudores = vieja.distribucion_deudores
-    when (viejaPagadores /= distribucionPagadores.id) $ deleteDistribucion viejaPagadores
-    when (viejaDeudores /= distribucionDeudores.id) $ deleteDistribucion viejaDeudores
+  anteriores <- for filaVieja $ \vieja -> do
+    let enLaBase (DistribucionId viejaId) nuevaId guardadaAntes
+          | viejaId == nuevaId = pure guardadaAntes
+          | otherwise = borrarDistribucion viejaId
+        forma = (>>= formaAnterior vieja.pagoMoneda)
+    pagadores <- forma <$> enLaBase vieja.distribucion_pagadores distribucionPagadores.id pagadoresEnLaBase
+    deudores <- forma <$> enLaBase vieja.distribucion_deudores distribucionDeudores.id deudoresEnLaBase
+    pure (vieja, pagadores, deudores)
 
   (pagadoYConsumidoViejo, _) <- escribirPagadoYConsumido grupoId guardado resumen
 
-  case filaVieja of
+  case anteriores of
     Nothing -> registrarEvento grupoId actor (E.PagoCreado (E.datosDePago guardado))
-    Just fila ->
-      forM_ (E.edicionDePago (datosDeFilaDePago fila pagadoYConsumidoViejo) (E.datosDePago guardado))
+    Just (fila, pagadores, deudores) ->
+      forM_ (E.edicionDePago E.PagoAnterior{E.datos = datosDeFilaDePago fila pagadoYConsumidoViejo, E.pagadores = pagadores, E.deudores = deudores} guardado)
         $ registrarEvento grupoId actor
         . E.PagoEditado
   pure guardado
@@ -1106,8 +1111,7 @@ datosDeFilaDePago fila pagadoYConsumido =
   E.DatosDePago
     { E.id = fila.pagoId
     , E.nombre = fila.pagoNombre
-    , E.monto = desdeUnidadesMinimas fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
-    , E.moneda = fila.pagoMoneda
+    , E.monto = dineroDeFila fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
     , E.fecha = fila.fecha
     , E.reparto = repartoDeFilas pagadoYConsumido
     }
@@ -1119,8 +1123,8 @@ repartoDeFilas filas =
       ( \r ->
           E.RepartoDeParticipante
             { E.participante = ulidDeParticipante r.participante
-            , E.pagado = desdeUnidadesMinimas r.moneda r.pagado_en_unidades_minimas
-            , E.consumido = desdeUnidadesMinimas r.moneda r.consumido_en_unidades_minimas
+            , E.pagado = dineroDeFila r.moneda r.pagado_en_unidades_minimas
+            , E.consumido = dineroDeFila r.moneda r.consumido_en_unidades_minimas
             }
       )
     & sortOn (.participante)
@@ -1165,7 +1169,51 @@ recomputePagos = go 1 0 nullUlid
             ]
           go (succ lote) total' siguienteId
 
-saveDistribucion :: M.Moneda -> M.Distribucion -> Pg M.Distribucion
+data DistribucionAnterior = DistribucionAnterior Text [DistribucionPartesItem]
+
+dineroDeFila :: M.Moneda -> UnidadesMinimas -> E.Dinero
+dineroDeFila moneda unidades = E.Dinero{E.moneda = moneda, E.unidades = E.UnidadesMinimas (fromIntegral unidades)}
+
+parteDeEventoDesdeFila :: M.Moneda -> DistribucionPartesItem -> E.ParteDeEvento
+parteDeEventoDesdeFila moneda item =
+  E.ParteDeEvento
+    { E.participante = case item.participante of ParticipanteId ulid -> ulid
+    , E.montoFijo = dineroDeFila moneda <$> item.monto_en_unidades_minimas
+    , E.cuota = fromIntegral <$> item.cuota
+    }
+
+formaAnterior :: M.Moneda -> DistribucionAnterior -> Maybe E.FormaDeRepartir
+formaAnterior moneda (DistribucionAnterior tipo partes) = case tipo of
+  "DistribucionPartes" -> Just $ E.formaPorPartes (fmap (parteDeEventoDesdeFila moneda) partes)
+  "Repartija" -> Just E.RepartoPorRepartija
+  _ -> Nothing
+
+borrarPartesDe :: ULID -> Pg [DistribucionPartesItem]
+borrarPartesDe distribucionId =
+  runPgDeleteReturningList
+    $ deleteReturning
+      db.distribuciones_partes_items
+      ( \item ->
+          exists_ $ do
+            dp <- all_ db.distribuciones_partes
+            guard_ (dp.distribucion ==. val_ (DistribucionId distribucionId))
+            guard_ (item.distribucion ==. primaryKey dp)
+            pure dp.id
+      )
+      identity
+
+borrarDistribucion :: ULID -> Pg (Maybe DistribucionAnterior)
+borrarDistribucion distribucionId = do
+  partes <- borrarPartesDe distribucionId
+  tipos <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.distribuciones
+        (\d -> d.id ==. val_ distribucionId)
+        (.tipo)
+  pure $ (`DistribucionAnterior` partes) <$> headMay tipos
+
+saveDistribucion :: M.Moneda -> M.Distribucion -> Pg (M.Distribucion, Maybe DistribucionAnterior)
 saveDistribucion moneda distribucionWithoutId = do
   distribucionId <-
     if distribucionWithoutId.id == nullUlid
@@ -1177,6 +1225,9 @@ saveDistribucion moneda distribucionWithoutId = do
     d <- all_ db.distribuciones
     guard_ (d.id ==. val_ distribucionId)
     pure d.tipo
+
+  anterior <- for oldTipo $ \t ->
+    DistribucionAnterior t <$> if t == "DistribucionPartes" then borrarPartesDe distribucionId else pure []
 
   let nuevoTipo = tipoDistribucionToText distribucion.tipo
   case oldTipo of
@@ -1192,7 +1243,7 @@ saveDistribucion moneda distribucionWithoutId = do
       )
       (conflictingFields (\d -> d.id))
       onConflictUpdateAll
-  case distribucionWithoutId.tipo of
+  (\guardada -> (guardada, anterior)) <$> case distribucionWithoutId.tipo of
     M.TipoDistribucionRepartija repartijaWithoutId -> do
       repartija <- saveRepartija moneda distribucion.id repartijaWithoutId
       pure $ distribucion{M.tipo = M.TipoDistribucionRepartija repartija}
@@ -1217,12 +1268,6 @@ saveDistribucion moneda distribucionWithoutId = do
           )
           (conflictingFields (\dp -> (dp.id, dp.distribucion)))
           onConflictUpdateAll
-
-      -- Las partes no tienen id propio asi que las reemplazamos todas
-      runDelete
-        $ delete
-          db.distribuciones_partes_items
-          (\item -> item.distribucion ==. DistribucionPartesId (val_ tipo.id))
 
       items <- forM tipo.partes $ \parte -> do
         itemId <- generarULID
@@ -1661,7 +1706,7 @@ recalcularPagadoYConsumido grupoId pago = do
       (\p -> p.resumen <-. val_ (ResumenGuardado.resumen2Guardado resumen))
       (\p -> p.pagoId ==. val_ pago.pagoId)
   (viejas, nuevas) <- escribirPagadoYConsumido grupoId pago resumen
-  pure $ E.cambiosDeReparto (repartoDeFilas viejas) (repartoDeFilas nuevas)
+  pure $ E.cambiosDeReparto pago.moneda (repartoDeFilas viejas) pago.moneda (repartoDeFilas nuevas)
 
 -- | Query fragment: the pago that owns a given repartija row, following
 -- distribución → pago (one repartija belongs to one distribución, which is
@@ -2112,7 +2157,7 @@ guardarTasasDeCambio actor grupoId moneda tasas = do
       comparables = sort . fmap (\t -> show (t.unaMoneda, t.otraMoneda, t.unMonto, t.otroMonto) :: Text) . deLaMoneda
   when (comparables antes /= comparables despues)
     $ registrarEvento grupoId actor
-    $ E.TasasDeCambioActualizadas E.CambioDeTasas{E.moneda = moneda, E.tasas = deLaMoneda despues}
+    $ E.TasasDeCambioActualizadas (E.cambioDeTasas moneda (deLaMoneda despues))
   pure despues
 
 fetchUbicacionDeRepartija :: ULID -> Pg (Maybe UbicacionDeRepartija)
@@ -2161,11 +2206,11 @@ filaDeEvento grupoId actor eventoId ocurridoAt evento =
   EventoGrupo
     { id = eventoId
     , grupo = GrupoId grupoId
-    , tipo = E.nombreDeEvento evento
-    , entidad_id = E.entidadDeEvento evento
+    , tipo = tipoDeEvento evento
+    , entidad_id = entidadDeEvento evento
     , actor_user_id = actor.userId
     , actor_participante_id = actor.participante
-    , payload = PgJSONB evento
+    , payload = PgJSONB (payloadDeEvento evento)
     , ocurrido_at = ocurridoAt
     }
 
@@ -2182,8 +2227,8 @@ fetchEventos grupoId antesDe = do
       & filter_ (\e -> maybe (val_ True) (\cursor -> e.id <. val_ cursor) antesDe)
       & orderBy_ (desc_ . (.id))
       & limit_ (eventosPorPagina + 1)
-  let eventos = fmap eventoDesdeFila (take (fromIntegral eventosPorPagina) filas)
-      hayMas = length filas > fromIntegral eventosPorPagina
+  eventos <- traverse eventoDesdeFila (take (fromIntegral eventosPorPagina) filas)
+  let hayMas = length filas > fromIntegral eventosPorPagina
   pure
     E.PaginaDeEventos
       { E.eventos = eventos
@@ -2200,18 +2245,30 @@ existeGrupo grupoId =
           $ all_ db.grupos
       )
 
-eventoDesdeFila :: EventoGrupo -> E.EventoGuardado
-eventoDesdeFila fila =
-  E.EventoGuardado
-    { E.id = fila.id
-    , E.actor =
-        E.Actor
-          { E.userId = fila.actor_user_id
-          , E.participante = fila.actor_participante_id
-          }
-    , E.evento = case fila.payload of PgJSONB evento -> evento
-    , E.ocurridoAt = fila.ocurrido_at
-    }
+eventoDesdeFila :: EventoGrupo -> Pg E.EventoGuardado
+eventoDesdeFila fila = do
+  evento <- case fila.payload of
+    PgJSONB payload -> case leerEvento fila.tipo payload of
+      Right evento -> pure (E.Legible evento)
+      Left motivo -> do
+        Telemetry.logError
+          "evento.ilegible"
+          [ Telemetry.logAttr "app.evento.id" fila.id
+          , Telemetry.logAttr "app.evento.tipo" fila.tipo
+          , Telemetry.logAttr "error.message" motivo
+          ]
+        pure (E.Ilegible E.EventoIlegible{E.tipo = fila.tipo, E.contenido = decodeUtf8 (LBS.toStrict (Aeson.encode payload))})
+  pure
+    E.EventoGuardado
+      { E.id = fila.id
+      , E.actor =
+          E.Actor
+            { E.userId = fila.actor_user_id
+            , E.participante = fila.actor_participante_id
+            }
+      , E.evento = evento
+      , E.ocurridoAt = fila.ocurrido_at
+      }
 
 topeDeNovedades :: Int
 topeDeNovedades = 100

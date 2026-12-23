@@ -5,11 +5,13 @@ import Components.PagoDetalleModal as PagoDetalleModal
 import Components.TransferenciaModal as TransferenciaModal
 import Dict
 import Effect exposing (Effect)
-import Generated.Api as Api exposing (AccionEnRepartija(..), Cambio, CambioDeReparto, EventoGuardado, Grupo, Moneda, Novedades, PaginaDeEventos, TipoEvento(..), ULID)
+import Generated.Api as Api exposing (AccionEnRepartija(..), Cambio, CambioDeReparto, EventoGuardado, FormaDeRepartir(..), Grupo, LecturaDeEvento(..), Moneda, Novedades, PaginaDeEventos, ParteDeEvento, TipoEvento(..), ULID)
 import Html exposing (Html, a, button, div, i, li, span, text, ul)
 import Html.Attributes as Attr exposing (class)
 import Html.Events exposing (onClick)
 import Http
+import Json.Decode
+import Json.Encode
 import Layouts
 import List.Extra
 import Models.Moneda as Moneda
@@ -197,6 +199,11 @@ view store zone ahora model =
                     { grupo = grupo
                     , pagos = idsCargados .pagoId (Store.getPagos model.grupoId store)
                     , transferencias = idsCargados .id (Store.getTransferencias model.grupoId store)
+                    , participantePropio = model.participantePropio
+                    , pagosConRepartija =
+                        Store.getPagos model.grupoId store
+                            |> RemoteData.map (List.filter (\p -> p.resumen.participantesEnRepartija /= Nothing) >> List.map .pagoId)
+                            |> RemoteData.withDefault []
                     }
             in
             { title = "Historial - " ++ grupo.nombre
@@ -213,6 +220,8 @@ type alias Contexto =
     { grupo : Grupo
     , pagos : List ULID
     , transferencias : List ULID
+    , participantePropio : Maybe ULID
+    , pagosConRepartija : List ULID
     }
 
 
@@ -295,19 +304,35 @@ viewEvento zone ahora contexto nuevo evento =
         grupo =
             contexto.grupo
 
+        contenido =
+            case evento.evento of
+                Legible tipo ->
+                    { lineas = describir grupo.monedaPorDefecto (nombreDe grupo) evento.actor.participante contexto.participantePropio tipo
+                    , reparto = repartoCompleto grupo.monedaPorDefecto (nombreDe grupo) tipo
+                    , seccion = Just (seccionDe tipo)
+                    , crudo = Nothing
+                    }
+
+                Ilegible ilegible ->
+                    { lineas = [ [ Texto "Hubo un cambio que no podemos mostrar" ] ]
+                    , reparto = []
+                    , seccion = Nothing
+                    , crudo = Just ilegible
+                    }
+
         ( principal, detalles ) =
-            case describir grupo.monedaPorDefecto (nombreDe grupo) evento.actor.participante evento.evento of
+            case contenido.lineas of
                 primera :: resto ->
                     ( primera, resto )
 
                 [] ->
                     ( [], [] )
 
+        reparto =
+            contenido.reparto
+
         verPartes =
             List.map (viewParte contexto)
-
-        seccion =
-            seccionDe evento.evento
     in
     li [ class "list-group-item d-flex flex-wrap align-items-baseline column-gap-3 row-gap-1 py-3" ]
         [ span
@@ -330,13 +355,36 @@ viewEvento zone ahora contexto nuevo evento =
 
                      else
                         ul [ class "small text-muted mb-0 mt-1" ] (List.map (\detalle -> li [] (verPartes detalle)) detalles)
+                   , if List.isEmpty reparto then
+                        text ""
+
+                     else
+                        Html.details [ class "small text-muted mt-1" ]
+                            [ Html.summary [] [ text "Ver cómo cambió el reparto" ]
+                            , ul [ class "mb-0" ] (List.map (\linea -> li [] (verPartes linea)) reparto)
+                            ]
+                   , case contenido.crudo of
+                        Just ilegible ->
+                            Html.details [ class "small text-muted mt-1" ]
+                                [ Html.summary [] [ text "Ver el evento tal como está guardado" ]
+                                , div [ class "mt-1" ] [ text "Tipo: ", Html.code [] [ text ilegible.tipo ] ]
+                                , Html.pre [ class "mb-0 mt-1 p-2 bg-body-tertiary rounded small" ] [ text (jsonLegible ilegible.contenido) ]
+                                ]
+
+                        Nothing ->
+                            text ""
                    ]
             )
-        , a
-            [ class "ms-auto link-secondary text-decoration-none text-nowrap"
-            , Path.href (seccionPath seccion grupo.id)
-            ]
-            [ text (seccionNombre seccion) ]
+        , case contenido.seccion of
+            Just seccion ->
+                a
+                    [ class "ms-auto link-secondary text-decoration-none text-nowrap"
+                    , Path.href (seccionPath seccion grupo.id)
+                    ]
+                    [ text (seccionNombre seccion) ]
+
+            Nothing ->
+                text ""
         ]
 
 
@@ -383,10 +431,12 @@ type Destino
     | AParticipante ULID
     | AGasto ULID
     | ATransferencia ULID
+    | AItem { pago : ULID, repartija : ULID, item : ULID }
 
 
 type Parte
     = Texto String
+    | Destacado String
     | Enlace String Destino
 
 
@@ -395,6 +445,9 @@ viewParte contexto parte =
     case parte of
         Texto texto ->
             text texto
+
+        Destacado texto ->
+            span [ class "fw-semibold text-body" ] [ text texto ]
 
         Enlace texto destino ->
             if existe contexto destino then
@@ -418,6 +471,9 @@ existe contexto destino =
 
         ATransferencia transferenciaId ->
             List.member transferenciaId contexto.transferencias
+
+        AItem ref ->
+            List.member ref.pago contexto.pagosConRepartija
 
 
 enlaceA : ULID -> Destino -> List (Html.Attribute Msg)
@@ -443,6 +499,14 @@ enlaceA grupoId destino =
 
         ATransferencia transferenciaId ->
             TransferenciaModal.linkATransferencia AbrirPopup desde transferenciaId
+
+        AItem ref ->
+            [ Route.href
+                { path = Path.Grupos_GrupoId__Repartijas_RepartijaId_ { grupoId = grupoId, repartijaId = ref.repartija }
+                , query = Dict.empty
+                , hash = Just ("item-" ++ ref.item)
+                }
+            ]
 
 
 type Seccion
@@ -562,17 +626,17 @@ comillas texto =
     "\"" ++ texto ++ "\""
 
 
-describir : Moneda -> (ULID -> String) -> Maybe ULID -> TipoEvento -> List (List Parte)
-describir monedaPorDefecto nombre actor tipo =
+describir : Moneda -> (ULID -> String) -> Maybe ULID -> Maybe ULID -> TipoEvento -> List (List Parte)
+describir monedaPorDefecto nombre actor quienMira tipo =
     let
         esElActor participanteId =
             actor == Just participanteId
 
-        plata moneda monto =
-            Moneda.simbolo monedaPorDefecto moneda ++ " " ++ Monto.toString monto
+        dinero =
+            formatearDinero monedaPorDefecto
 
-        participante participanteId =
-            Enlace (comillas (nombre participanteId)) (AParticipante participanteId)
+        participante =
+            enlaceAParticipante nombre
 
         participanteRef ref =
             Enlace (comillas ref.nombre) (AParticipante ref.id)
@@ -581,7 +645,7 @@ describir monedaPorDefecto nombre actor tipo =
             Enlace (comillas ref.nombre) (AGasto ref.id)
 
         item reclamo =
-            Enlace (comillas reclamo.item.nombre) (AGasto reclamo.pago.id)
+            enlaceAItem reclamo reclamo.item reclamo.item.nombre
 
         transferencia t texto =
             Enlace texto (ATransferencia t.id)
@@ -596,7 +660,7 @@ describir monedaPorDefecto nombre actor tipo =
              else
                 [ Texto "de ", participante t.from, Texto " a ", participante t.to ]
             )
-                ++ [ Texto (" por " ++ plata t.moneda t.monto) ]
+                ++ [ Texto (" por " ++ dinero t.monto) ]
 
         cambio campo mostrar c =
             Texto (cambioDe campo mostrar c)
@@ -666,20 +730,21 @@ describir monedaPorDefecto nombre actor tipo =
                 [ [ Texto "Liberó a ", participanteRef reclamo.participante ] ]
 
         PagoCreado pago ->
-            [ [ Texto "Agregó el gasto ", gasto pago, Texto (" por " ++ plata pago.moneda pago.monto) ] ]
+            [ [ Texto "Agregó el gasto ", gasto pago, Texto (" por " ++ dinero pago.monto) ] ]
 
         PagoEditado edicion ->
             [ Texto "Editó el gasto ", gasto edicion.pago ]
                 :: List.filterMap identity
                     [ Maybe.map (\c -> [ cambio "Nombre" comillas c ]) edicion.nombre
-                    , Maybe.map (\c -> [ cambio "Monto" Monto.toString c ]) edicion.monto
-                    , Maybe.map (\c -> [ cambio "Moneda" Moneda.nombre c ]) edicion.moneda
+                    , Maybe.map (\c -> [ cambio "Monto" dinero c ]) edicion.monto
                     , Maybe.map (\c -> [ cambio "Fecha" Day.toString c ]) edicion.fecha
                     ]
-                ++ List.map (describirCambioDeReparto participante esElActor) edicion.reparto
+                ++ (edicion.pagadores |> Maybe.map (describirCambioDeForma dinero Pagadores participante) |> Maybe.withDefault [])
+                ++ (edicion.deudores |> Maybe.map (describirCambioDeForma dinero Deudores participante) |> Maybe.withDefault [])
+                ++ comoTeAfecta dinero quienMira edicion.reparto
 
         PagoBorrado pago ->
-            [ [ Texto "Borró el gasto ", gasto pago, Texto (" por " ++ plata pago.moneda pago.monto) ] ]
+            [ [ Texto "Borró el gasto ", gasto pago, Texto (" por " ++ dinero pago.monto) ] ]
 
         ItemReclamado reclamo ->
             [ segun reclamo.participante
@@ -711,7 +776,7 @@ describir monedaPorDefecto nombre actor tipo =
 
         RepartijaEditada edicion ->
             [ [ Texto "Editó los items de ", gasto edicion.pago ]
-            , [ Texto (describirAccion edicion.accion) ]
+            , describirAccion dinero (enlaceAItem edicion) edicion.accion
             ]
 
         TasasDeCambioActualizadas cambioDeTasas ->
@@ -725,8 +790,7 @@ describir monedaPorDefecto nombre actor tipo =
                 :: List.filterMap identity
                     [ Maybe.map (cambioDeParticipante "Quién paga") edicion.from
                     , Maybe.map (cambioDeParticipante "Quién recibe") edicion.to
-                    , Maybe.map (\c -> [ cambio "Monto" Monto.toString c ]) edicion.monto
-                    , Maybe.map (\c -> [ cambio "Moneda" Moneda.nombre c ]) edicion.moneda
+                    , Maybe.map (\c -> [ cambio "Monto" dinero c ]) edicion.monto
                     ]
 
         TransferenciaSaldada t ->
@@ -739,11 +803,178 @@ describir monedaPorDefecto nombre actor tipo =
             [ [ Texto "Borró la ", transferencia t "transferencia", Texto " " ] ++ deTransferencia t ]
 
 
-describirCambioDeReparto : (ULID -> Parte) -> (ULID -> Bool) -> CambioDeReparto -> List Parte
-describirCambioDeReparto participante esElActor cambio =
+enlaceAParticipante : (ULID -> String) -> ULID -> Parte
+enlaceAParticipante nombre participanteId =
+    Enlace (comillas (nombre participanteId)) (AParticipante participanteId)
+
+
+formatearDinero : Moneda -> Api.Dinero -> String
+formatearDinero monedaPorDefecto dinero =
+    Moneda.simbolo monedaPorDefecto dinero.moneda ++ " " ++ Monto.toString (Monto.desdeUnidadesMinimas dinero.moneda dinero.unidades)
+
+
+repartoCompleto : Moneda -> (ULID -> String) -> TipoEvento -> List (List Parte)
+repartoCompleto monedaPorDefecto nombre tipo =
+    case tipo of
+        PagoEditado edicion ->
+            List.map
+                (describirCambioDeReparto (formatearDinero monedaPorDefecto) (enlaceAParticipante nombre))
+                edicion.reparto
+
+        _ ->
+            []
+
+
+type Lado
+    = Pagadores
+    | Deudores
+
+
+describirCambioDeForma : (Api.Dinero -> String) -> Lado -> (ULID -> Parte) -> Cambio FormaDeRepartir -> List (List Parte)
+describirCambioDeForma dinero lado participante cambio =
+    case ( cambio.antes, cambio.despues ) of
+        ( RepartoPorPartes antes, RepartoPorPartes despues ) ->
+            describirCambioDePartes dinero lado participante antes despues
+
+        ( RepartoPorPartes _, RepartoPorRepartija ) ->
+            [ [ Texto "Pasó a repartirse por items" ] ]
+
+        ( RepartoPorRepartija, RepartoPorPartes despues ) ->
+            [ Texto "Dejó de repartirse por items, ahora es entre " :: enumerar participante (List.map .participante despues) ]
+
+        ( RepartoPorRepartija, RepartoPorRepartija ) ->
+            []
+
+
+describirCambioDePartes : (Api.Dinero -> String) -> Lado -> (ULID -> Parte) -> List ParteDeEvento -> List ParteDeEvento -> List (List Parte)
+describirCambioDePartes dinero lado participante antes despues =
+    let
+        idsAntes =
+            List.map .participante antes
+
+        idsDespues =
+            List.map .participante despues
+
+        textos =
+            case lado of
+                Pagadores ->
+                    { quien = "Quién pagó ", sumo = "Sumó a los que pagaron a ", saco = "Sacó de los que pagaron a ", parte = "Lo que puso " }
+
+                Deudores ->
+                    { quien = "Quién consumió ", sumo = "Sumó al reparto a ", saco = "Sacó del reparto a ", parte = "Lo que le toca a " }
+    in
+    case ( idsAntes, idsDespues ) of
+        ( [ uno ], [ otro ] ) ->
+            if uno == otro then
+                []
+
+            else
+                [ [ Texto textos.quien, participante uno, Texto " → ", participante otro ] ]
+
+        _ ->
+            let
+                siHay ids describirIds =
+                    if List.isEmpty ids then
+                        Nothing
+
+                    else
+                        Just (describirIds (enumerar participante ids))
+
+                cambiados =
+                    despues
+                        |> List.filterMap
+                            (\nueva ->
+                                antes
+                                    |> List.Extra.find (\vieja -> vieja.participante == nueva.participante)
+                                    |> Maybe.andThen
+                                        (\vieja ->
+                                            if vieja == nueva then
+                                                Nothing
+
+                                            else
+                                                Just ( nueva.participante, vieja, nueva )
+                                        )
+                            )
+            in
+            List.filterMap identity
+                [ siHay (List.filter (\id -> not (List.member id idsAntes)) idsDespues) (\nombres -> Texto textos.sumo :: nombres)
+                , siHay (List.filter (\id -> not (List.member id idsDespues)) idsAntes) (\nombres -> Texto textos.saco :: nombres)
+                ]
+                ++ List.map
+                    (\( id, vieja, nueva ) ->
+                        [ Texto textos.parte, participante id, Texto (": " ++ describirParte dinero vieja ++ " → " ++ describirParte dinero nueva) ]
+                    )
+                    cambiados
+
+
+describirParte : (Api.Dinero -> String) -> ParteDeEvento -> String
+describirParte dinero parte =
+    let
+        partes n =
+            if n == 1 then
+                "1 parte"
+
+            else
+                String.fromInt n ++ " partes"
+    in
+    case ( parte.montoFijo, parte.cuota ) of
+        ( Just monto, Just n ) ->
+            dinero monto ++ " fijo + " ++ partes n
+
+        ( Just monto, Nothing ) ->
+            dinero monto ++ " fijo"
+
+        ( Nothing, Just n ) ->
+            partes n
+
+        ( Nothing, Nothing ) ->
+            "nada"
+
+
+enumerar : (ULID -> Parte) -> List ULID -> List Parte
+enumerar participante ids =
+    case List.reverse ids of
+        [] ->
+            []
+
+        [ uno ] ->
+            [ participante uno ]
+
+        ultimo :: anterioresAlReves ->
+            List.intersperse (Texto ", ") (List.map participante (List.reverse anterioresAlReves))
+                ++ [ Texto " y ", participante ultimo ]
+
+
+comoTeAfecta : (Api.Dinero -> String) -> Maybe ULID -> List CambioDeReparto -> List (List Parte)
+comoTeAfecta dinero propio reparto =
+    let
+        describirCambio { ahora, yaNo } c =
+            if c.antes.unidades == 0 then
+                ahora ++ " " ++ dinero c.despues
+
+            else if c.despues.unidades == 0 then
+                yaNo ++ " (antes " ++ dinero c.antes ++ ")"
+
+            else
+                ahora ++ " " ++ dinero c.despues ++ " (antes " ++ dinero c.antes ++ ")"
+    in
+    case propio |> Maybe.andThen (\p -> List.Extra.find (\c -> c.participante == p) reparto) of
+        Nothing ->
+            []
+
+        Just cambio ->
+            List.filterMap identity
+                [ Maybe.map (describirCambio { ahora = "Ahora te toca", yaNo = "Ya no te toca nada" }) cambio.consumido
+                , Maybe.map (describirCambio { ahora = "Ahora figura que pusiste", yaNo = "Ya no figura que pusiste nada" }) cambio.pagado
+                ]
+                |> List.map (\texto -> [ Destacado texto ])
+
+
+describirCambioDeReparto : (Api.Dinero -> String) -> (ULID -> Parte) -> CambioDeReparto -> List Parte
+describirCambioDeReparto dinero participante cambio =
     let
         deMonto verbo =
-            Maybe.map (\c -> verbo ++ " " ++ Monto.toString c.antes ++ " → " ++ Monto.toString c.despues)
+            Maybe.map (\c -> verbo ++ " " ++ dinero c.antes ++ " → " ++ dinero c.despues)
 
         montos =
             String.join " y "
@@ -753,11 +984,7 @@ describirCambioDeReparto participante esElActor cambio =
                     ]
                 )
     in
-    if esElActor cambio.participante then
-        [ Texto (String.toUpper (String.left 1 montos) ++ String.dropLeft 1 montos) ]
-
-    else
-        [ participante cambio.participante, Texto (" " ++ montos) ]
+    [ participante cambio.participante, Texto (" " ++ montos) ]
 
 
 cambioDe : String -> (a -> String) -> Cambio a -> String
@@ -779,26 +1006,35 @@ prefijoDeCantidad cantidad =
             ""
 
 
-describirAccion : AccionEnRepartija -> String
-describirAccion accion =
+enlaceAItem : { a | pago : Api.RefPago, repartija : ULID } -> Api.RefItem -> String -> Parte
+enlaceAItem evento item nombre =
+    Enlace (comillas nombre) (AItem { pago = evento.pago.id, repartija = evento.repartija, item = item.id })
+
+
+describirAccion : (Api.Dinero -> String) -> (Api.RefItem -> String -> Parte) -> AccionEnRepartija -> List Parte
+describirAccion dinero item accion =
+    let
+        yaNoEsta ref =
+            Texto (comillas ref.nombre)
+    in
     case accion of
-        UnidadesAgregadas item cantidad ->
-            "Agregó " ++ unidades cantidad ++ " a " ++ item.nombre
+        UnidadesAgregadas ref cantidad ->
+            [ Texto ("Agregó " ++ unidades cantidad ++ " a "), item ref ref.nombre ]
 
-        UnidadesQuitadas item cantidad ->
-            "Quitó " ++ unidades cantidad ++ " de " ++ item.nombre
+        UnidadesQuitadas ref cantidad ->
+            [ Texto ("Quitó " ++ unidades cantidad ++ " de "), item ref ref.nombre ]
 
-        UnidadesSeparadas item cantidad nuevo ->
-            "Separó " ++ unidades cantidad ++ " de " ++ item.nombre ++ " en " ++ nuevo.nombre
+        UnidadesSeparadas ref cantidad nuevo ->
+            [ Texto ("Separó " ++ unidades cantidad ++ " de "), item ref ref.nombre, Texto " en ", item nuevo nuevo.nombre ]
 
-        RepartidoProporcionalmente item ->
-            "Repartió " ++ item.nombre ++ " entre todos, en proporción a lo que consumió cada uno"
+        RepartidoProporcionalmente ref ->
+            [ Texto "Repartió ", yaNoEsta ref, Texto " entre todos, en proporción a lo que consumió cada uno" ]
 
-        ItemAgregado item monto cantidad ->
-            "Agregó " ++ conCantidad (Just cantidad) item.nombre ++ " por " ++ Monto.toString monto
+        ItemAgregado ref monto cantidad ->
+            [ Texto ("Agregó " ++ prefijoDeCantidad (Just cantidad)), item ref ref.nombre, Texto (" por " ++ dinero monto) ]
 
-        ItemsUnidos item otro nombre ->
-            "Unió " ++ item.nombre ++ " y " ++ otro.nombre ++ " en " ++ nombre
+        ItemsUnidos ref otro nombre ->
+            [ Texto "Unió ", Texto (comillas ref.nombre), Texto " y ", yaNoEsta otro, Texto " en ", item ref nombre ]
 
 
 unidades : Int -> String
@@ -810,15 +1046,11 @@ unidades cantidad =
         String.fromInt cantidad ++ " unidades"
 
 
-conCantidad : Maybe Int -> String -> String
-conCantidad cantidad nombre =
-    case cantidad of
-        Just n ->
-            if n > 1 then
-                String.fromInt n ++ " × " ++ nombre
+jsonLegible : String -> String
+jsonLegible crudo =
+    case Json.Decode.decodeString Json.Decode.value crudo of
+        Ok valor ->
+            Json.Encode.encode 2 valor
 
-            else
-                nombre
-
-        Nothing ->
-            nombre
+        Err _ ->
+            crudo

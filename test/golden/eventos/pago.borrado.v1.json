@@ -1,0 +1,35 @@
+[
+  {
+    "id": "01MAGD7RF6CGF00T1WHXTRMRT7",
+    "fecha": "2026-12-20",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 100000
+    },
+    "nombre": "Pago duplicado",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 50000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 100000
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 50000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
+    ]
+  }
+]

@@ -11,6 +11,7 @@ import Test.Hspec
 import Repartix (Moneda (..))
 import Repartix.Evento
 import Repartix.Persistence (Pg, fetchEventos, registrarEvento)
+import Repartix.Persistence.FormatoDeEvento (payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Schema (EventoGrupoT (..), GrupoT (..), PrimaryKey (GrupoId), RepartixDb (..), db)
 import Repartix.Persistence.SpecHook
 import Repartix.TestUtils (fakeUlid)
@@ -25,28 +26,57 @@ spec = do
             EventoGrupo
               { id = fakeUlid 1
               , grupo = GrupoId grupo
-              , tipo = nombreDeEvento GrupoCongelado
+              , tipo = "participante.agregado.v1"
               , entidad_id = Just (fakeUlid 2)
               , actor_user_id = Just (fakeUlid 3)
               , actor_participante_id = Just (fakeUlid 4)
-              , payload = PgJSONB (ParticipanteAgregado AltaDeParticipante{participante = RefParticipante{id = fakeUlid 2, nombre = "Juan"}, userId = Nothing})
+              , payload = PgJSONB (payloadDeEvento (ParticipanteAgregado AltaDeParticipante{participante = RefParticipante{id = fakeUlid 2, nombre = "Juan"}, userId = Nothing}))
               , ocurrido_at = UTCTime (fromGregorian 2026 12 18) 3600
               }
           sinNada =
             EventoGrupo
               { id = fakeUlid 5
               , grupo = GrupoId grupo
-              , tipo = nombreDeEvento GrupoCongelado
+              , tipo = tipoDeEvento GrupoCongelado
               , entidad_id = Nothing
               , actor_user_id = Nothing
               , actor_participante_id = Nothing
-              , payload = PgJSONB GrupoCongelado
+              , payload = PgJSONB (payloadDeEvento GrupoCongelado)
               , ocurrido_at = UTCTime (fromGregorian 2026 12 18) 7200
               }
       leidas <- runDb $ do
         runInsert $ insert db.eventos_grupo $ insertValues [conTodo, sinNada]
         runSelectReturningList $ select $ all_ db.eventos_grupo
       sortOn (.id) leidas `shouldBe` [conTodo, sinNada]
+
+  describe "un evento que no se puede leer" $ do
+    it "no rompe la página: vuelve como ilegible, con su tipo, y los demás se leen igual" $ \(RunDb runDb) -> do
+      grupo <- runDb grupoSinEventos
+      let fila eventoId tipo payload =
+            EventoGrupo
+              { id = eventoId
+              , grupo = GrupoId grupo
+              , tipo
+              , entidad_id = Nothing
+              , actor_user_id = Nothing
+              , actor_participante_id = Just (fakeUlid 4)
+              , payload = PgJSONB payload
+              , ocurrido_at = UTCTime (fromGregorian 2026 12 18) 0
+              }
+      eventos <- runDb $ do
+        runInsert $
+          insert db.eventos_grupo $
+            insertValues
+              [ fila (fakeUlid 1) (tipoDeEvento GrupoCongelado) (payloadDeEvento GrupoCongelado)
+              , fila (fakeUlid 2) "algo.que_no_existe.v1" (payloadDeEvento GrupoCongelado)
+              , fila (fakeUlid 3) "pago.creado.v1" (payloadDeEvento GrupoCongelado)
+              ]
+        eventosDe grupo
+      fmap (\e -> (e.id, e.actor.participante, e.evento)) eventos
+        `shouldBe` [ (fakeUlid 3, Just (fakeUlid 4), Ilegible EventoIlegible{tipo = "pago.creado.v1", contenido = "{}"})
+                   , (fakeUlid 2, Just (fakeUlid 4), Ilegible EventoIlegible{tipo = "algo.que_no_existe.v1", contenido = "{}"})
+                   , (fakeUlid 1, Just (fakeUlid 4), Legible GrupoCongelado)
+                   ]
 
   describe "registrarEvento y fetchEventos" $ do
     it "devuelve el evento con su actor" $ \(RunDb runDb) -> do
@@ -58,7 +88,7 @@ spec = do
         registrarEvento grupo actor evento
         eventosDe grupo
       fmap (\e -> (e.actor, e.evento)) eventos
-        `shouldBe` [(actor, evento)]
+        `shouldBe` [(actor, Legible evento)]
 
     it "guarda cuándo ocurrió" $ \(RunDb runDb) -> do
       grupo <- runDb grupoSinEventos
@@ -75,7 +105,7 @@ spec = do
         registrarEvento grupo sinActor GrupoCongelado
         eventosDe grupo
       fmap (\e -> (e.actor, e.evento)) eventos
-        `shouldBe` [(sinActor, GrupoCongelado)]
+        `shouldBe` [(sinActor, Legible GrupoCongelado)]
 
     it "no devuelve eventos de otros grupos" $ \(RunDb runDb) -> do
       grupo <- runDb grupoSinEventos

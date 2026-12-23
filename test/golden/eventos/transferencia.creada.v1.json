@@ -1,0 +1,20 @@
+[
+  {
+    "id": "01MAGD7SBEV8SJ0XBKBF51EFE0",
+    "to": "01MAGD7R7BQSC7120238VVE19N",
+    "from": "01MAGD7R8RE2CATVEW0EWSTVXH",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 5000000
+    }
+  },
+  {
+    "id": "01MAGD7SCQF8G71NJA1TED6E06",
+    "to": "01MAGD7R97D9X8YR2BJ0D9R7AD",
+    "from": "01MAGD7R9QSQ8BBDG64PED4KH7",
+    "monto": {
+      "moneda": "USD",
+      "unidades": 1000
+    }
+  }
+]

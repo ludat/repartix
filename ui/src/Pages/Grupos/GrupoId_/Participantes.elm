@@ -22,6 +22,7 @@ import Route exposing (Route)
 import Shared
 import Shared.Msg
 import Task
+import Utils.Ancla as Ancla
 import Utils.Form exposing (CustomFormError, anyString, isDataModifyingEvent, textInput)
 import Utils.Http exposing (viewHttpError)
 import Utils.Telemetry as Telemetry
@@ -33,12 +34,13 @@ import View exposing (View)
 page : Shared.Model -> Route { grupoId : String } -> Page Model Msg
 page shared route =
     Page.new
-        { init = \() -> init shared.store route.params.grupoId
+        { init = \() -> init shared.store route.params.grupoId route.hash
         , update = update (Shared.participantePropio shared route.params.grupoId) shared.store
         , subscriptions = subscriptions
         , view = view shared.store shared.currentUser route.hash
         }
         |> Page.withLayout (\_ -> Layouts.Default_Grupo {})
+        |> Page.withOnHashChanged (\{ to } -> IrAlAncla to)
 
 
 type alias Model =
@@ -79,6 +81,7 @@ type alias Edicion =
 
 type Msg
     = NoOp
+    | IrAlAncla (Maybe String)
     | PedirConfirmacion Accion Participante
     | CancelarConfirmacion
     | Confirmar
@@ -94,8 +97,8 @@ type Msg
     | UnclaimParticipante ULID
 
 
-init : Store -> ULID -> ( Model, Effect Msg )
-init store grupoId =
+init : Store -> ULID -> Maybe String -> ( Model, Effect Msg )
+init store grupoId ancla =
     ( { grupoId = grupoId
       , participanteForm = Form.initial [] validateParticipante
       , edicion = Nothing
@@ -103,6 +106,7 @@ init store grupoId =
       }
     , Effect.batch
         [ Store.ensureGrupo grupoId store
+        , Effect.sendCmd (Ancla.irA NoOp ancla)
         , Effect.setUnsavedChangesWarning False
         ]
     )
@@ -134,6 +138,11 @@ update participantePropio store msg model =
         NoOp ->
             ( model
             , Effect.none
+            )
+
+        IrAlAncla ancla ->
+            ( model
+            , Effect.sendCmd (Ancla.irA NoOp ancla)
             )
 
         PedirConfirmacion accion p ->

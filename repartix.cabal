@@ -105,6 +105,7 @@ library database
   exposed-modules:
       Database.Beam.Postgres.UpdateReturning
       Repartix.Persistence
+      Repartix.Persistence.FormatoDeEvento
       Repartix.Persistence.Migration_2026_05_26_FixDates
       Repartix.Persistence.Pg
       Repartix.Persistence.ResumenGuardado
@@ -594,6 +595,7 @@ test-suite spec
       Repartix.Deudas.TelemetriaSpec
       Repartix.DeudasSpec
       Repartix.EstabilidadSpec
+      Repartix.EventosGuardadosSpec
       Repartix.EventoSpec
       Repartix.FechaActualSpec
       Repartix.MonedaSpec

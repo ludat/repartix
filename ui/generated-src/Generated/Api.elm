@@ -949,6 +949,80 @@ jsonEncCambio localEncoder_a val =
 
 
 
+type alias UnidadesMinimas  = Int
+
+jsonDecUnidadesMinimas : Json.Decode.Decoder ( UnidadesMinimas )
+jsonDecUnidadesMinimas =
+    Json.Decode.int
+
+jsonEncUnidadesMinimas : UnidadesMinimas -> Value
+jsonEncUnidadesMinimas  val = Json.Encode.int val
+
+
+
+type alias Dinero  =
+   { moneda: Moneda
+   , unidades: UnidadesMinimas
+   }
+
+jsonDecDinero : Json.Decode.Decoder ( Dinero )
+jsonDecDinero =
+   Json.Decode.succeed Dinero
+   |> required "moneda" (jsonDecMoneda)
+   |> required "unidades" (jsonDecUnidadesMinimas)
+
+jsonEncDinero : Dinero -> Value
+jsonEncDinero  val =
+   Json.Encode.object
+   [ ("moneda", jsonEncMoneda val.moneda)
+   , ("unidades", jsonEncUnidadesMinimas val.unidades)
+   ]
+
+
+
+type alias ParteDeEvento  =
+   { participante: ULID
+   , montoFijo: (Maybe Dinero)
+   , cuota: (Maybe Int)
+   }
+
+jsonDecParteDeEvento : Json.Decode.Decoder ( ParteDeEvento )
+jsonDecParteDeEvento =
+   Json.Decode.succeed ParteDeEvento
+   |> required "participante" (jsonDecULID)
+   |> fnullable "montoFijo" (jsonDecDinero)
+   |> fnullable "cuota" (Json.Decode.int)
+
+jsonEncParteDeEvento : ParteDeEvento -> Value
+jsonEncParteDeEvento  val =
+   Json.Encode.object
+   [ ("participante", jsonEncULID val.participante)
+   , ("montoFijo", (maybeEncode (jsonEncDinero)) val.montoFijo)
+   , ("cuota", (maybeEncode (Json.Encode.int)) val.cuota)
+   ]
+
+
+
+type alias TasaDeEvento  =
+   { una: Dinero
+   , otra: Dinero
+   }
+
+jsonDecTasaDeEvento : Json.Decode.Decoder ( TasaDeEvento )
+jsonDecTasaDeEvento =
+   Json.Decode.succeed TasaDeEvento
+   |> required "una" (jsonDecDinero)
+   |> required "otra" (jsonDecDinero)
+
+jsonEncTasaDeEvento : TasaDeEvento -> Value
+jsonEncTasaDeEvento  val =
+   Json.Encode.object
+   [ ("una", jsonEncDinero val.una)
+   , ("otra", jsonEncDinero val.otra)
+   ]
+
+
+
 type alias RefParticipante  =
    { id: ULID
    , nombre: String
@@ -1137,23 +1211,23 @@ jsonEncReclamoDeParticipante  val =
 
 type alias RepartoDeParticipante  =
    { participante: ULID
-   , pagado: Monto
-   , consumido: Monto
+   , pagado: Dinero
+   , consumido: Dinero
    }
 
 jsonDecRepartoDeParticipante : Json.Decode.Decoder ( RepartoDeParticipante )
 jsonDecRepartoDeParticipante =
    Json.Decode.succeed RepartoDeParticipante
    |> required "participante" (jsonDecULID)
-   |> required "pagado" (jsonDecMonto)
-   |> required "consumido" (jsonDecMonto)
+   |> required "pagado" (jsonDecDinero)
+   |> required "consumido" (jsonDecDinero)
 
 jsonEncRepartoDeParticipante : RepartoDeParticipante -> Value
 jsonEncRepartoDeParticipante  val =
    Json.Encode.object
    [ ("participante", jsonEncULID val.participante)
-   , ("pagado", jsonEncMonto val.pagado)
-   , ("consumido", jsonEncMonto val.consumido)
+   , ("pagado", jsonEncDinero val.pagado)
+   , ("consumido", jsonEncDinero val.consumido)
    ]
 
 
@@ -1161,8 +1235,7 @@ jsonEncRepartoDeParticipante  val =
 type alias DatosDePago  =
    { id: ULID
    , nombre: String
-   , monto: Monto
-   , moneda: Moneda
+   , monto: Dinero
    , fecha: Day
    , reparto: (List RepartoDeParticipante)
    }
@@ -1172,8 +1245,7 @@ jsonDecDatosDePago =
    Json.Decode.succeed DatosDePago
    |> required "id" (jsonDecULID)
    |> required "nombre" (Json.Decode.string)
-   |> required "monto" (jsonDecMonto)
-   |> required "moneda" (jsonDecMoneda)
+   |> required "monto" (jsonDecDinero)
    |> required "fecha" (jsonDecDay)
    |> required "reparto" (Json.Decode.list (jsonDecRepartoDeParticipante))
 
@@ -1182,8 +1254,7 @@ jsonEncDatosDePago  val =
    Json.Encode.object
    [ ("id", jsonEncULID val.id)
    , ("nombre", Json.Encode.string val.nombre)
-   , ("monto", jsonEncMonto val.monto)
-   , ("moneda", jsonEncMoneda val.moneda)
+   , ("monto", jsonEncDinero val.monto)
    , ("fecha", jsonEncDay val.fecha)
    , ("reparto", (Json.Encode.list jsonEncRepartoDeParticipante) val.reparto)
    ]
@@ -1192,33 +1263,55 @@ jsonEncDatosDePago  val =
 
 type alias CambioDeReparto  =
    { participante: ULID
-   , pagado: (Maybe (Cambio Monto))
-   , consumido: (Maybe (Cambio Monto))
+   , pagado: (Maybe (Cambio Dinero))
+   , consumido: (Maybe (Cambio Dinero))
    }
 
 jsonDecCambioDeReparto : Json.Decode.Decoder ( CambioDeReparto )
 jsonDecCambioDeReparto =
    Json.Decode.succeed CambioDeReparto
    |> required "participante" (jsonDecULID)
-   |> fnullable "pagado" (jsonDecCambio (jsonDecMonto))
-   |> fnullable "consumido" (jsonDecCambio (jsonDecMonto))
+   |> fnullable "pagado" (jsonDecCambio (jsonDecDinero))
+   |> fnullable "consumido" (jsonDecCambio (jsonDecDinero))
 
 jsonEncCambioDeReparto : CambioDeReparto -> Value
 jsonEncCambioDeReparto  val =
    Json.Encode.object
    [ ("participante", jsonEncULID val.participante)
-   , ("pagado", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.pagado)
-   , ("consumido", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.consumido)
+   , ("pagado", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.pagado)
+   , ("consumido", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.consumido)
    ]
+
+
+
+type FormaDeRepartir  =
+    RepartoPorPartes (List ParteDeEvento)
+    | RepartoPorRepartija 
+
+jsonDecFormaDeRepartir : Json.Decode.Decoder ( FormaDeRepartir )
+jsonDecFormaDeRepartir =
+    let jsonDecDictFormaDeRepartir = Dict.fromList
+            [ ("RepartoPorPartes", Json.Decode.lazy (\_ -> Json.Decode.map RepartoPorPartes (Json.Decode.list (jsonDecParteDeEvento))))
+            , ("RepartoPorRepartija", Json.Decode.lazy (\_ -> Json.Decode.succeed RepartoPorRepartija))
+            ]
+    in  decodeSumObjectWithSingleField  "FormaDeRepartir" jsonDecDictFormaDeRepartir
+
+jsonEncFormaDeRepartir : FormaDeRepartir -> Value
+jsonEncFormaDeRepartir  val =
+    let keyval v = case v of
+                    RepartoPorPartes v1 -> ("RepartoPorPartes", encodeValue ((Json.Encode.list jsonEncParteDeEvento) v1))
+                    RepartoPorRepartija  -> ("RepartoPorRepartija", encodeValue (Json.Encode.list identity []))
+    in encodeSumObjectWithSingleField keyval val
 
 
 
 type alias EdicionDePago  =
    { pago: RefPago
    , nombre: (Maybe (Cambio String))
-   , monto: (Maybe (Cambio Monto))
-   , moneda: (Maybe (Cambio Moneda))
+   , monto: (Maybe (Cambio Dinero))
    , fecha: (Maybe (Cambio Day))
+   , pagadores: (Maybe (Cambio FormaDeRepartir))
+   , deudores: (Maybe (Cambio FormaDeRepartir))
    , reparto: (List CambioDeReparto)
    , participantes: (List ULID)
    }
@@ -1228,9 +1321,10 @@ jsonDecEdicionDePago =
    Json.Decode.succeed EdicionDePago
    |> required "pago" (jsonDecRefPago)
    |> fnullable "nombre" (jsonDecCambio (Json.Decode.string))
-   |> fnullable "monto" (jsonDecCambio (jsonDecMonto))
-   |> fnullable "moneda" (jsonDecCambio (jsonDecMoneda))
+   |> fnullable "monto" (jsonDecCambio (jsonDecDinero))
    |> fnullable "fecha" (jsonDecCambio (jsonDecDay))
+   |> fnullable "pagadores" (jsonDecCambio (jsonDecFormaDeRepartir))
+   |> fnullable "deudores" (jsonDecCambio (jsonDecFormaDeRepartir))
    |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
    |> required "participantes" (Json.Decode.list (jsonDecULID))
 
@@ -1239,9 +1333,10 @@ jsonEncEdicionDePago  val =
    Json.Encode.object
    [ ("pago", jsonEncRefPago val.pago)
    , ("nombre", (maybeEncode ((jsonEncCambio (Json.Encode.string)))) val.nombre)
-   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.monto)
-   , ("moneda", (maybeEncode ((jsonEncCambio (jsonEncMoneda)))) val.moneda)
+   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.monto)
    , ("fecha", (maybeEncode ((jsonEncCambio (jsonEncDay)))) val.fecha)
+   , ("pagadores", (maybeEncode ((jsonEncCambio (jsonEncFormaDeRepartir)))) val.pagadores)
+   , ("deudores", (maybeEncode ((jsonEncCambio (jsonEncFormaDeRepartir)))) val.deudores)
    , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
    , ("participantes", (Json.Encode.list jsonEncULID) val.participantes)
    ]
@@ -1250,6 +1345,7 @@ jsonEncEdicionDePago  val =
 
 type alias ReclamoDeItem  =
    { pago: RefPago
+   , repartija: ULID
    , item: RefItem
    , participante: ULID
    , cantidad: (Maybe Int)
@@ -1260,6 +1356,7 @@ jsonDecReclamoDeItem : Json.Decode.Decoder ( ReclamoDeItem )
 jsonDecReclamoDeItem =
    Json.Decode.succeed ReclamoDeItem
    |> required "pago" (jsonDecRefPago)
+   |> required "repartija" (jsonDecULID)
    |> required "item" (jsonDecRefItem)
    |> required "participante" (jsonDecULID)
    |> fnullable "cantidad" (Json.Decode.int)
@@ -1269,6 +1366,7 @@ jsonEncReclamoDeItem : ReclamoDeItem -> Value
 jsonEncReclamoDeItem  val =
    Json.Encode.object
    [ ("pago", jsonEncRefPago val.pago)
+   , ("repartija", jsonEncULID val.repartija)
    , ("item", jsonEncRefItem val.item)
    , ("participante", jsonEncULID val.participante)
    , ("cantidad", (maybeEncode (Json.Encode.int)) val.cantidad)
@@ -1305,7 +1403,7 @@ type AccionEnRepartija  =
     | UnidadesQuitadas RefItem Int
     | UnidadesSeparadas RefItem Int RefItem
     | RepartidoProporcionalmente RefItem
-    | ItemAgregado RefItem Monto Int
+    | ItemAgregado RefItem Dinero Int
     | ItemsUnidos RefItem RefItem String
 
 jsonDecAccionEnRepartija : Json.Decode.Decoder ( AccionEnRepartija )
@@ -1315,7 +1413,7 @@ jsonDecAccionEnRepartija =
             , ("UnidadesQuitadas", Json.Decode.lazy (\_ -> Json.Decode.map2 UnidadesQuitadas (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (Json.Decode.int))))
             , ("UnidadesSeparadas", Json.Decode.lazy (\_ -> Json.Decode.map3 UnidadesSeparadas (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (Json.Decode.int)) (Json.Decode.index 2 (jsonDecRefItem))))
             , ("RepartidoProporcionalmente", Json.Decode.lazy (\_ -> Json.Decode.map RepartidoProporcionalmente (jsonDecRefItem)))
-            , ("ItemAgregado", Json.Decode.lazy (\_ -> Json.Decode.map3 ItemAgregado (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (jsonDecMonto)) (Json.Decode.index 2 (Json.Decode.int))))
+            , ("ItemAgregado", Json.Decode.lazy (\_ -> Json.Decode.map3 ItemAgregado (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (jsonDecDinero)) (Json.Decode.index 2 (Json.Decode.int))))
             , ("ItemsUnidos", Json.Decode.lazy (\_ -> Json.Decode.map3 ItemsUnidos (Json.Decode.index 0 (jsonDecRefItem)) (Json.Decode.index 1 (jsonDecRefItem)) (Json.Decode.index 2 (Json.Decode.string))))
             ]
     in  decodeSumObjectWithSingleField  "AccionEnRepartija" jsonDecDictAccionEnRepartija
@@ -1327,7 +1425,7 @@ jsonEncAccionEnRepartija  val =
                     UnidadesQuitadas v1 v2 -> ("UnidadesQuitadas", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, Json.Encode.int v2]))
                     UnidadesSeparadas v1 v2 v3 -> ("UnidadesSeparadas", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, Json.Encode.int v2, jsonEncRefItem v3]))
                     RepartidoProporcionalmente v1 -> ("RepartidoProporcionalmente", encodeValue (jsonEncRefItem v1))
-                    ItemAgregado v1 v2 v3 -> ("ItemAgregado", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, jsonEncMonto v2, Json.Encode.int v3]))
+                    ItemAgregado v1 v2 v3 -> ("ItemAgregado", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, jsonEncDinero v2, Json.Encode.int v3]))
                     ItemsUnidos v1 v2 v3 -> ("ItemsUnidos", encodeValue (Json.Encode.list identity [jsonEncRefItem v1, jsonEncRefItem v2, Json.Encode.string v3]))
     in encodeSumObjectWithSingleField keyval val
 
@@ -1335,6 +1433,7 @@ jsonEncAccionEnRepartija  val =
 
 type alias EdicionDeRepartija  =
    { pago: RefPago
+   , repartija: ULID
    , accion: AccionEnRepartija
    , reparto: (List CambioDeReparto)
    }
@@ -1343,6 +1442,7 @@ jsonDecEdicionDeRepartija : Json.Decode.Decoder ( EdicionDeRepartija )
 jsonDecEdicionDeRepartija =
    Json.Decode.succeed EdicionDeRepartija
    |> required "pago" (jsonDecRefPago)
+   |> required "repartija" (jsonDecULID)
    |> required "accion" (jsonDecAccionEnRepartija)
    |> required "reparto" (Json.Decode.list (jsonDecCambioDeReparto))
 
@@ -1350,6 +1450,7 @@ jsonEncEdicionDeRepartija : EdicionDeRepartija -> Value
 jsonEncEdicionDeRepartija  val =
    Json.Encode.object
    [ ("pago", jsonEncRefPago val.pago)
+   , ("repartija", jsonEncULID val.repartija)
    , ("accion", jsonEncAccionEnRepartija val.accion)
    , ("reparto", (Json.Encode.list jsonEncCambioDeReparto) val.reparto)
    ]
@@ -1358,20 +1459,20 @@ jsonEncEdicionDeRepartija  val =
 
 type alias CambioDeTasas  =
    { moneda: Moneda
-   , tasas: (List TasaDeCambio)
+   , tasas: (List TasaDeEvento)
    }
 
 jsonDecCambioDeTasas : Json.Decode.Decoder ( CambioDeTasas )
 jsonDecCambioDeTasas =
    Json.Decode.succeed CambioDeTasas
    |> required "moneda" (jsonDecMoneda)
-   |> required "tasas" (Json.Decode.list (jsonDecTasaDeCambio))
+   |> required "tasas" (Json.Decode.list (jsonDecTasaDeEvento))
 
 jsonEncCambioDeTasas : CambioDeTasas -> Value
 jsonEncCambioDeTasas  val =
    Json.Encode.object
    [ ("moneda", jsonEncMoneda val.moneda)
-   , ("tasas", (Json.Encode.list jsonEncTasaDeCambio) val.tasas)
+   , ("tasas", (Json.Encode.list jsonEncTasaDeEvento) val.tasas)
    ]
 
 
@@ -1380,8 +1481,7 @@ type alias DatosDeTransferencia  =
    { id: ULID
    , from: ULID
    , to: ULID
-   , monto: Monto
-   , moneda: Moneda
+   , monto: Dinero
    }
 
 jsonDecDatosDeTransferencia : Json.Decode.Decoder ( DatosDeTransferencia )
@@ -1390,8 +1490,7 @@ jsonDecDatosDeTransferencia =
    |> required "id" (jsonDecULID)
    |> required "from" (jsonDecULID)
    |> required "to" (jsonDecULID)
-   |> required "monto" (jsonDecMonto)
-   |> required "moneda" (jsonDecMoneda)
+   |> required "monto" (jsonDecDinero)
 
 jsonEncDatosDeTransferencia : DatosDeTransferencia -> Value
 jsonEncDatosDeTransferencia  val =
@@ -1399,8 +1498,7 @@ jsonEncDatosDeTransferencia  val =
    [ ("id", jsonEncULID val.id)
    , ("from", jsonEncULID val.from)
    , ("to", jsonEncULID val.to)
-   , ("monto", jsonEncMonto val.monto)
-   , ("moneda", jsonEncMoneda val.moneda)
+   , ("monto", jsonEncDinero val.monto)
    ]
 
 
@@ -1409,8 +1507,7 @@ type alias EdicionDeTransferencia  =
    { transferencia: DatosDeTransferencia
    , from: (Maybe (Cambio ULID))
    , to: (Maybe (Cambio ULID))
-   , monto: (Maybe (Cambio Monto))
-   , moneda: (Maybe (Cambio Moneda))
+   , monto: (Maybe (Cambio Dinero))
    }
 
 jsonDecEdicionDeTransferencia : Json.Decode.Decoder ( EdicionDeTransferencia )
@@ -1419,8 +1516,7 @@ jsonDecEdicionDeTransferencia =
    |> required "transferencia" (jsonDecDatosDeTransferencia)
    |> fnullable "from" (jsonDecCambio (jsonDecULID))
    |> fnullable "to" (jsonDecCambio (jsonDecULID))
-   |> fnullable "monto" (jsonDecCambio (jsonDecMonto))
-   |> fnullable "moneda" (jsonDecCambio (jsonDecMoneda))
+   |> fnullable "monto" (jsonDecCambio (jsonDecDinero))
 
 jsonEncEdicionDeTransferencia : EdicionDeTransferencia -> Value
 jsonEncEdicionDeTransferencia  val =
@@ -1428,8 +1524,7 @@ jsonEncEdicionDeTransferencia  val =
    [ ("transferencia", jsonEncDatosDeTransferencia val.transferencia)
    , ("from", (maybeEncode ((jsonEncCambio (jsonEncULID)))) val.from)
    , ("to", (maybeEncode ((jsonEncCambio (jsonEncULID)))) val.to)
-   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncMonto)))) val.monto)
-   , ("moneda", (maybeEncode ((jsonEncCambio (jsonEncMoneda)))) val.moneda)
+   , ("monto", (maybeEncode ((jsonEncCambio (jsonEncDinero)))) val.monto)
    ]
 
 
@@ -1518,10 +1613,51 @@ jsonEncTipoEvento  val =
 
 
 
+type alias EventoIlegible  =
+   { tipo: String
+   , contenido: String
+   }
+
+jsonDecEventoIlegible : Json.Decode.Decoder ( EventoIlegible )
+jsonDecEventoIlegible =
+   Json.Decode.succeed EventoIlegible
+   |> required "tipo" (Json.Decode.string)
+   |> required "contenido" (Json.Decode.string)
+
+jsonEncEventoIlegible : EventoIlegible -> Value
+jsonEncEventoIlegible  val =
+   Json.Encode.object
+   [ ("tipo", Json.Encode.string val.tipo)
+   , ("contenido", Json.Encode.string val.contenido)
+   ]
+
+
+
+type LecturaDeEvento  =
+    Legible TipoEvento
+    | Ilegible EventoIlegible
+
+jsonDecLecturaDeEvento : Json.Decode.Decoder ( LecturaDeEvento )
+jsonDecLecturaDeEvento =
+    let jsonDecDictLecturaDeEvento = Dict.fromList
+            [ ("Legible", Json.Decode.lazy (\_ -> Json.Decode.map Legible (jsonDecTipoEvento)))
+            , ("Ilegible", Json.Decode.lazy (\_ -> Json.Decode.map Ilegible (jsonDecEventoIlegible)))
+            ]
+    in  decodeSumObjectWithSingleField  "LecturaDeEvento" jsonDecDictLecturaDeEvento
+
+jsonEncLecturaDeEvento : LecturaDeEvento -> Value
+jsonEncLecturaDeEvento  val =
+    let keyval v = case v of
+                    Legible v1 -> ("Legible", encodeValue (jsonEncTipoEvento v1))
+                    Ilegible v1 -> ("Ilegible", encodeValue (jsonEncEventoIlegible v1))
+    in encodeSumObjectWithSingleField keyval val
+
+
+
 type alias EventoGuardado  =
    { id: ULID
    , actor: Actor
-   , evento: TipoEvento
+   , evento: LecturaDeEvento
    , ocurridoAt: Posix
    }
 
@@ -1530,7 +1666,7 @@ jsonDecEventoGuardado =
    Json.Decode.succeed EventoGuardado
    |> required "id" (jsonDecULID)
    |> required "actor" (jsonDecActor)
-   |> required "evento" (jsonDecTipoEvento)
+   |> required "evento" (jsonDecLecturaDeEvento)
    |> required "ocurridoAt" (jsonDecPosix)
 
 jsonEncEventoGuardado : EventoGuardado -> Value
@@ -1538,7 +1674,7 @@ jsonEncEventoGuardado  val =
    Json.Encode.object
    [ ("id", jsonEncULID val.id)
    , ("actor", jsonEncActor val.actor)
-   , ("evento", jsonEncTipoEvento val.evento)
+   , ("evento", jsonEncLecturaDeEvento val.evento)
    , ("ocurridoAt", jsonEncPosix val.ocurridoAt)
    ]
 

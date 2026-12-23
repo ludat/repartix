@@ -1,0 +1,211 @@
+[
+  {
+    "id": "01MAGD7RC2WHHZY251YW5G174T",
+    "fecha": "2026-12-20",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 24000000
+    },
+    "nombre": "Cabaña",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 24000000
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 6000000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 6000000
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 6000000
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 6000000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
+    ]
+  },
+  {
+    "id": "01MAGD7RD325DT4W886W01VX4Z",
+    "fecha": "2026-12-20",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 4550000
+    },
+    "nombre": "Supermercado",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 1516667
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 4550000
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 1516666
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 1516667
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      }
+    ]
+  },
+  {
+    "id": "01MAGD7RE2NS5EDTMKVDNMN913",
+    "fecha": "2026-12-20",
+    "monto": {
+      "moneda": "USD",
+      "unidades": 12000
+    },
+    "nombre": "Bodega Catena",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "USD",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "USD",
+          "unidades": 3000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "moneda": "USD",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "USD",
+          "unidades": 3000
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": {
+          "moneda": "USD",
+          "unidades": 12000
+        },
+        "consumido": {
+          "moneda": "USD",
+          "unidades": 3000
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      },
+      {
+        "pagado": {
+          "moneda": "USD",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "USD",
+          "unidades": 3000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
+    ]
+  },
+  {
+    "id": "01MAGD7RF6CGF00T1WHXTRMRT7",
+    "fecha": "2026-12-20",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 100000
+    },
+    "nombre": "Pago duplicado",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 50000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 100000
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 50000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
+    ]
+  },
+  {
+    "id": "01MAGD7RREHX4QE4HTK68D4VS1",
+    "fecha": "2026-12-21",
+    "monto": {
+      "moneda": "ARS",
+      "unidades": 6400000
+    },
+    "nombre": "Cena en el centro",
+    "reparto": [
+      {
+        "pagado": {
+          "moneda": "ARS",
+          "unidades": 6400000
+        },
+        "consumido": {
+          "moneda": "ARS",
+          "unidades": 0
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      }
+    ]
+  }
+]

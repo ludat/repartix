@@ -1,0 +1,15 @@
+[
+  {
+    "nombre": "Mendoza 2027",
+    "participantes": [
+      {
+        "userId": null,
+        "participante": {
+          "id": "01MAGD7R7BQSC7120238VVE19N",
+          "nombre": "Ana"
+        }
+      }
+    ],
+    "monedaPorDefecto": "ARS"
+  }
+]

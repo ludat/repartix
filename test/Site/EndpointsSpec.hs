@@ -124,6 +124,12 @@ spec = aroundAll levantarBase $ do
     golden "gasto-editar" $ \e ->
       comoAna e $ pedido methodPut (grupo e "/pagos/" <> show e.gasto.pagoId) (Just (toJSON (gastoEntre e.gasto.pagoId e.juan e.ana)))
 
+    golden "gasto-editar-mismos-ids" $ \e ->
+      comoAna e $ pedido methodPut (grupo e "/pagos/" <> show e.gasto.pagoId) (Just (toJSON (conLosIdsDe e.gasto (gastoEntre e.gasto.pagoId e.juan e.ana))))
+
+    golden "gasto-guardar-sin-cambios" $ \e ->
+      comoAna e $ pedido methodPut (grupo e "/pagos/" <> show e.gasto.pagoId) (Just (toJSON e.gasto))
+
     golden "gasto-borrar" $ \e ->
       comoAna e $ pedido methodDelete (grupo e "/pagos/" <> show e.gasto.pagoId) Nothing
 
@@ -404,6 +410,23 @@ gastoEntre pagoId pagador deudor =
     }
   where
     distribucion partes = Distribucion nullUlid $ TipoDistribucionPartes $ DistribucionPartes nullUlid partes
+
+conLosIdsDe :: Pago -> Pago -> Pago
+conLosIdsDe guardado nuevo =
+  Pago
+    { pagoId = guardado.pagoId
+    , monto = nuevo.monto
+    , moneda = nuevo.moneda
+    , nombre = nuevo.nombre
+    , fecha = nuevo.fecha
+    , pagadores = mismosIds guardado.pagadores nuevo.pagadores
+    , deudores = mismosIds guardado.deudores nuevo.deudores
+    }
+  where
+    mismosIds vieja nueva = case (vieja.tipo, nueva.tipo) of
+      (TipoDistribucionPartes partesViejas, TipoDistribucionPartes partesNuevas) ->
+        Distribucion vieja.id $ TipoDistribucionPartes $ DistribucionPartes partesViejas.id partesNuevas.partes
+      _ -> Distribucion vieja.id nueva.tipo
 
 conRepartija :: Participante -> Pago
 conRepartija pagador =

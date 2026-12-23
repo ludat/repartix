@@ -9,6 +9,7 @@
 module Repartix.Persistence.Schema where
 
 import Data.Aeson (FromJSON, ToJSON)
+import Data.Aeson qualified as Aeson
 import Data.String (String)
 import Data.Time (Day, UTCTime)
 import Database.Beam as Beam
@@ -18,7 +19,6 @@ import Database.Beam.Postgres.Syntax
 
 import Preludat
 import Repartix qualified as M
-import Repartix.Evento (TipoEvento)
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado)
 import Repartix.ULID (ULID)
 
@@ -568,7 +568,7 @@ data EventoGrupoT f = EventoGrupo
   , entidad_id :: Columnar (Nullable f) ULID
   , actor_user_id :: Columnar (Nullable f) ULID
   , actor_participante_id :: Columnar (Nullable f) ULID
-  , payload :: Columnar f (PgJSONB TipoEvento)
+  , payload :: Columnar f (PgJSONB Aeson.Value)
   , ocurrido_at :: Columnar f UTCTime
   }
   deriving (Generic, Beamable)

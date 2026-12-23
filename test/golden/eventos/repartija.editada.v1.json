@@ -1,0 +1,286 @@
+[
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "UnidadesAgregadas": [
+        {
+          "id": "7P96MFXDBC15SBQMD7JPXDH4K6",
+          "nombre": "Copa de Malbec"
+        },
+        1
+      ]
+    },
+    "reparto": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 914286
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 914285
+          }
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 4571428
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 4571429
+          }
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  },
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "UnidadesQuitadas": [
+        {
+          "id": "7P96MFXDBC15SBQMD7JPXDH4K6",
+          "nombre": "Copa de Malbec"
+        },
+        1
+      ]
+    },
+    "reparto": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 914285
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 914286
+          }
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 4571429
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 4571428
+          }
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  },
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "UnidadesSeparadas": [
+        {
+          "id": "0BDW5E3M8BGAQVDA0ZAFZ48MSG",
+          "nombre": "Pizza grande"
+        },
+        1,
+        {
+          "id": "01MAGHY7BSGD5KW9EHW0RG9DRP",
+          "nombre": "Pizza napolitana"
+        }
+      ]
+    },
+    "reparto": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 914286
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 1422223
+          }
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 914286
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 1422222
+          }
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 4571428
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 3555555
+          }
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  },
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "ItemAgregado": [
+        {
+          "id": "01MAGHY8CBY2111GQCS81WQR9Q",
+          "nombre": "Agua sin gas"
+        },
+        {
+          "moneda": "ARS",
+          "unidades": 500000
+        },
+        2
+      ]
+    },
+    "reparto": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 1422223
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 1422222
+          }
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 1422222
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 1422223
+          }
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      }
+    ],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  },
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "RepartidoProporcionalmente": {
+        "id": "6CD5X08RADKXFMABGD34RM6VP7",
+        "nombre": "Empanadas"
+      }
+    },
+    "reparto": [],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  },
+  {
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "nombre": "Cena en el centro"
+    },
+    "accion": {
+      "ItemsUnidos": [
+        {
+          "id": "0BDW5E3M8BGAQVDA0ZAFZ48MSG",
+          "nombre": "Pizza grande"
+        },
+        {
+          "id": "01MAGHY7BSGD5KW9EHW0RG9DRP",
+          "nombre": "Pizza napolitana"
+        },
+        "Pizzas"
+      ]
+    },
+    "reparto": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 1422222
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 914285
+          }
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 1422223
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 914286
+          }
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": {
+            "moneda": "ARS",
+            "unidades": 3555555
+          },
+          "despues": {
+            "moneda": "ARS",
+            "unidades": 4571429
+          }
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ],
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR"
+  }
+]

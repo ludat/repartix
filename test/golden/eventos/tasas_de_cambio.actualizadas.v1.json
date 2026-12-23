@@ -1,0 +1,17 @@
+[
+  {
+    "tasas": [
+      {
+        "una": {
+          "moneda": "ARS",
+          "unidades": 145000
+        },
+        "otra": {
+          "moneda": "USD",
+          "unidades": 100
+        }
+      }
+    ],
+    "moneda": "ARS"
+  }
+]
