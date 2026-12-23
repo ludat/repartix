@@ -112,21 +112,20 @@ spec = do
                           ]
 
   describe "pagos" $ do
-    it "crear un pago registra sus datos y a quienes toca" $ \(RunDb runDb) -> do
+    it "crear un pago registra sus datos" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
-      (pago, eventos) <- runDb $ conLoQueGuarda grupo.id $ savePago actorDePrueba grupo.id (gastoEntre ana juan)
-      eventos `shouldBe` [(actorDePrueba, Algunos (sort [ana.id, juan.id]), PagoCreado (datosDePago pago))]
+      (pago, eventos) <- runDb $ conLoQueRegistra grupo.id $ savePago actorDePrueba grupo.id (gastoEntre ana juan)
+      eventos `shouldBe` [(actorDePrueba, PagoCreado (datosDePago pago))]
 
-    it "editar un pago registra lo que cambió y a quienes tocaba antes y después" $ \(RunDb runDb) -> do
+    it "editar un pago registra lo que cambió" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
       carlos <- runDb $ addParticipante sinActor grupo.id "Carlos" >>= either (panic . show) pure
       pago <- runDb $ savePago sinActor grupo.id (gastoEntre ana juan)
       let editado = conIdYNombre pago.pagoId "Cena del sábado" (gastoEntre ana carlos)
-      eventos <- runDb $ snd <$> conLoQueGuarda grupo.id (savePago actorDePrueba grupo.id editado)
+      eventos <- runDb $ loQueRegistra grupo.id $ savePago actorDePrueba grupo.id editado
       eventos
         `shouldBe` [
                      ( actorDePrueba
-                     , Algunos (sort [ana.id, juan.id, carlos.id])
                      , PagoEditado
                          EdicionDePago
                            { pago = RefPago{id = pago.pagoId, nombre = "Cena del sábado"}
@@ -176,8 +175,8 @@ spec = do
     it "borrar un pago registra sus datos" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
       pago <- runDb $ savePago sinActor grupo.id (gastoEntre ana juan)
-      eventos <- runDb $ snd <$> conLoQueGuarda grupo.id (deletePago actorDePrueba grupo.id pago.pagoId)
-      eventos `shouldBe` [(actorDePrueba, Algunos (sort [ana.id, juan.id]), PagoBorrado (datosDePago pago))]
+      eventos <- runDb $ loQueRegistra grupo.id $ deletePago actorDePrueba grupo.id pago.pagoId
+      eventos `shouldBe` [(actorDePrueba, PagoBorrado (datosDePago pago))]
 
     it "borrar un pago de otro grupo no hace nada" $ \(RunDb runDb) -> do
       (grupo, ana, juan) <- runDb grupoDeDos
@@ -340,18 +339,14 @@ legible = \case
   Ilegible ilegible -> panic ("evento ilegible: " <> ilegible.tipo <> " " <> ilegible.contenido)
 
 conLoQueRegistra :: ULID -> Pg a -> Pg (a, [(Actor, TipoEvento)])
-conLoQueRegistra grupoId accion =
-  fmap (fmap (\(actor, _, evento) -> (actor, evento))) <$> conLoQueGuarda grupoId accion
-
-loQueRegistra :: ULID -> Pg a -> Pg [(Actor, TipoEvento)]
-loQueRegistra grupoId accion = snd <$> conLoQueRegistra grupoId accion
-
-conLoQueGuarda :: ULID -> Pg a -> Pg (a, [(Actor, Interesados, TipoEvento)])
-conLoQueGuarda grupoId accion = do
+conLoQueRegistra grupoId accion = do
   antes <- fmap (.id) <$> eventosRecientes grupoId
   resultado <- accion
   despues <- eventosRecientes grupoId
-  pure (resultado, [(e.actor, interesados (legible e.evento), legible e.evento) | e <- despues, e.id `notElem` antes])
+  pure (resultado, [(e.actor, legible e.evento) | e <- despues, e.id `notElem` antes])
+
+loQueRegistra :: ULID -> Pg a -> Pg [(Actor, TipoEvento)]
+loQueRegistra grupoId accion = snd <$> conLoQueRegistra grupoId accion
 
 grupoDeDos :: Pg (Grupo, Participante, Participante)
 grupoDeDos = do

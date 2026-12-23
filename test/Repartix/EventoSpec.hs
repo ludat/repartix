@@ -250,32 +250,6 @@ spec = do
       entidadDeEvento (NoConsumioMarcado ReclamoDeNoConsumio{pago = refPago pago, participante = ana.id, reparto = []})
         `shouldBe` Just pago.pagoId
 
-  describe "interesados" $ do
-    let carlos = Participante{id = fakeUlid 3, nombre = "Carlos", user = Nothing, datosDeCobro = Nothing}
-        sinJuan = distribucionMontosEspecificos [(ParticipanteId ana.id, mkMonto 2 750), (ParticipanteId carlos.id, mkMonto 2 750)]
-        editado nuevo = PagoEditado (edicionDePagos pago nuevo & fromMaybe (panic "sin edición"))
-
-    it "lo del grupo le interesa a todo el grupo" $
-      interesados GrupoCongelado `shouldBe` TodoElGrupo
-
-    it "un gasto nuevo le interesa a los que pagaron o consumieron" $
-      interesados (PagoCreado (datosDePago pago)) `shouldBe` Algunos [juan.id, ana.id]
-
-    it "un cambio en el reparto le interesa solo a los que les cambió" $
-      interesados (editado (conPago pago.nombre pago.pagadores sinJuan)) `shouldBe` Algunos [juan.id, carlos.id]
-
-    it "un cambio en los datos del gasto le interesa a todos los que estaban antes o después" $
-      interesados (editado (conPago "Cena del sábado" pago.pagadores sinJuan)) `shouldBe` Algunos [juan.id, ana.id, carlos.id]
-
-    it "un reclamo le interesa al que reclamó y a los que les cambió el reparto" $
-      interesados (ItemReclamado ReclamoDeItem{pago = refPago pago, repartija = repartija.id, item = RefItem (fakeUlid 31) "Cerveza", participante = ana.id, cantidad = Nothing, reparto = [CambioDeReparto{participante = juan.id, pagado = Nothing, consumido = cambio (ars 1500) (ars 750)}]})
-        `shouldBe` Algunos [juan.id, ana.id]
-
-    it "una transferencia editada le interesa a los de antes y a los de ahora" $ do
-      let otra = conTransferencia (ParticipanteId carlos.id) transferencia.to transferencia.monto Nothing
-          edicion = edicionDeTransferencia transferencia otra & fromMaybe (panic "sin edición")
-      interesados (TransferenciaEditada edicion) `shouldBe` Algunos [juan.id, ana.id, carlos.id]
-
   describe "edicionDePago cuando el reparto da lo mismo" $ do
     it "es Nothing si solo cambió el orden de las partes" $ do
       let enOrden = distribucionMontoEquitativo [ParticipanteId juan.id, ParticipanteId ana.id]

@@ -42,7 +42,6 @@ module Repartix.Evento (
   EventoGuardado (..),
   LecturaDeEvento (..),
   EventoIlegible (..),
-  Interesados (..),
   Novedades (..),
   RepartoDeParticipante (..),
   PaginaDeEventos (..),
@@ -66,7 +65,6 @@ module Repartix.Evento (
   edicionDeParticipante,
   edicionDeRepartija,
   edicionDeTransferencia,
-  interesados,
   repartoDePago,
   refItem,
   refPago,
@@ -362,52 +360,6 @@ data EdicionDeTransferencia = EdicionDeTransferencia
   , monto :: Maybe (Cambio Dinero)
   }
   deriving (Show, Eq, Generic)
-
-data Interesados
-  = TodoElGrupo
-  | Algunos [ULID]
-  deriving (Show, Eq)
-
-interesados :: TipoEvento -> Interesados
-interesados = \case
-  GrupoCreado _ -> TodoElGrupo
-  GrupoEditado _ -> TodoElGrupo
-  GrupoCongelado -> TodoElGrupo
-  GrupoDescongelado -> TodoElGrupo
-  TasasDeCambioActualizadas _ -> TodoElGrupo
-  ParticipanteAgregado a -> algunos [a.participante.id]
-  ParticipanteEditado e -> algunos [e.participante.id]
-  ParticipanteBorrado p -> algunos [p.id]
-  ParticipanteReclamado r -> algunos [r.participante.id]
-  ParticipanteLiberado r -> algunos [r.participante.id]
-  PagoCreado p -> algunos (fmap (.participante) p.reparto)
-  PagoBorrado p -> algunos (fmap (.participante) p.reparto)
-  PagoEditado e
-    | isJust e.nombre || isJust e.monto || isJust e.fecha -> algunos e.participantes
-    | otherwise -> algunos (deReparto e.reparto)
-  ItemReclamado r -> algunos (r.participante : deReparto r.reparto)
-  ReclamoDeItemQuitado r -> algunos (r.participante : deReparto r.reparto)
-  NoConsumioMarcado r -> algunos (r.participante : deReparto r.reparto)
-  NoConsumioDesmarcado r -> algunos (r.participante : deReparto r.reparto)
-  RepartijaEditada e -> algunos (deReparto e.reparto)
-  TransferenciaCreada t -> algunos (deTransferencia t)
-  TransferenciaEditada e ->
-    algunos
-      $ deTransferencia e.transferencia
-      <> foldMap (\c -> [c.antes]) e.from
-      <> foldMap (\c -> [c.antes]) e.to
-  TransferenciaSaldada t -> algunos (deTransferencia t)
-  TransferenciaDesaldada t -> algunos (deTransferencia t)
-  TransferenciaBorrada t -> algunos (deTransferencia t)
-  where
-    algunos :: [ULID] -> Interesados
-    algunos = Algunos . sort . ordNub
-
-    deReparto :: [CambioDeReparto] -> [ULID]
-    deReparto = fmap (.participante)
-
-    deTransferencia :: DatosDeTransferencia -> [ULID]
-    deTransferencia t = [t.from, t.to]
 
 cambio :: (Eq a) => a -> a -> Maybe (Cambio a)
 cambio antes despues
