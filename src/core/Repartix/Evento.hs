@@ -61,7 +61,6 @@ module Repartix.Evento (
   edicionDePago,
   formaDeRepartir,
   formaPorPartes,
-  pagoAnterior,
   edicionDeParticipante,
   edicionDeRepartija,
   edicionDeTransferencia,
@@ -490,14 +489,6 @@ formaDeRepartir :: Moneda -> Distribucion -> FormaDeRepartir
 formaDeRepartir moneda distribucion = case distribucion.tipo of
   TipoDistribucionPartes partes -> formaPorPartes (fmap (parteDeEvento moneda) partes.partes)
   TipoDistribucionRepartija _ -> RepartoPorRepartija
-
-pagoAnterior :: Pago -> PagoAnterior
-pagoAnterior p =
-  PagoAnterior
-    { datos = datosDePago p
-    , pagadores = Just (formaDeRepartir p.moneda p.pagadores)
-    , deudores = Just (formaDeRepartir p.moneda p.deudores)
-    }
 
 edicionDePago :: PagoAnterior -> Pago -> Maybe EdicionDePago
 edicionDePago anterior pagoNuevo =

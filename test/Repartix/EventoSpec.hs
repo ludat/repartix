@@ -80,6 +80,14 @@ ars unidades = Dinero{moneda = ARS, unidades = UnidadesMinimas unidades}
 edicionDePagos :: Pago -> Pago -> Maybe EdicionDePago
 edicionDePagos viejo nuevo = edicionDePago (pagoAnterior viejo) nuevo
 
+pagoAnterior :: Pago -> PagoAnterior
+pagoAnterior p =
+  PagoAnterior
+    { datos = datosDePago p
+    , pagadores = Just (formaDeRepartir p.moneda p.pagadores)
+    , deudores = Just (formaDeRepartir p.moneda p.deudores)
+    }
+
 -- | El JSON de lo que se guarda en @eventos_grupo.payload@.
 debeGuardarseComo :: TipoEvento -> LByteString -> Expectation
 debeGuardarseComo evento json = do
