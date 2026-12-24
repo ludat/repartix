@@ -12,10 +12,13 @@ import Data.Aeson (FromJSON, ToJSON)
 import Data.Aeson qualified as Aeson
 import Data.String (String)
 import Data.Time (Day, UTCTime)
+import Data.Vector (Vector)
 import Database.Beam as Beam
 import Database.Beam.Backend
 import Database.Beam.Postgres
 import Database.Beam.Postgres.Syntax
+import Database.PostgreSQL.Simple.FromField (FromField (..), returnError)
+import Database.PostgreSQL.Simple.ToField (ToField (..))
 
 import Preludat
 import Repartix qualified as M
@@ -545,6 +548,14 @@ instance FromBackendRow Postgres ULID where
 
 instance HasSqlEqualityCheck Postgres ULID
 
+instance ToField ULID where
+  toField ulid = toField (show ulid :: String)
+
+instance FromField ULID where
+  fromField campo valor = do
+    texto <- fromField @String campo valor
+    maybe (returnError ConversionFailed campo ("no es un ULID: " <> texto)) pure (readMaybe texto)
+
 instance (HasSqlValueSyntax be String) => HasSqlValueSyntax be M.Moneda where
   sqlValueSyntax = autoSqlValueSyntax
 
@@ -565,7 +576,7 @@ data EventoGrupoT f = EventoGrupo
   { id :: Columnar f ULID
   , grupo :: PrimaryKey GrupoT f
   , tipo :: Columnar f Text
-  , entidad_id :: Columnar (Nullable f) ULID
+  , entidades :: Columnar f (Vector ULID)
   , actor_user_id :: Columnar (Nullable f) ULID
   , actor_participante_id :: Columnar (Nullable f) ULID
   , payload :: Columnar f (PgJSONB Aeson.Value)

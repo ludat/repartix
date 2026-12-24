@@ -15,9 +15,9 @@ operations:
         - name: tipo
           type: text
           nullable: false
-        - name: entidad_id
-          type: text
-          nullable: true
+        - name: entidades
+          type: text[]
+          nullable: false
         - name: actor_user_id
           type: text
           nullable: true

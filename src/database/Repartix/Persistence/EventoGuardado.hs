@@ -18,7 +18,7 @@
 -- sigue leyendo y se convierte a lo de ahora. Los montos van en unidades
 -- mínimas de la moneda que el mismo evento dice.
 module Repartix.Persistence.EventoGuardado (
-  entidadDeEvento,
+  entidadesDeEvento,
   leerEvento,
   payloadDeEvento,
   tipoDeEvento,
@@ -63,33 +63,43 @@ tipoDeEvento = \case
   E.TransferenciaDesaldada _ -> "transferencia.desaldada.v1"
   E.TransferenciaBorrada _ -> "transferencia.borrada.v1"
 
--- | Sobre qué entidad es el evento, para la columna @entidad_id@. Todo lo de una
--- repartija cuenta como del pago: es donde se ve.
-entidadDeEvento :: E.TipoEvento -> Maybe ULID
-entidadDeEvento = \case
-  E.GrupoCreado _ -> Nothing
-  E.GrupoEditado _ -> Nothing
-  E.GrupoCongelado -> Nothing
-  E.GrupoDescongelado -> Nothing
-  E.ParticipanteAgregado a -> Just a.participante.id
-  E.ParticipanteEditado e -> Just e.participante.id
-  E.ParticipanteBorrado p -> Just p.id
-  E.ParticipanteReclamado r -> Just r.participante.id
-  E.ParticipanteLiberado r -> Just r.participante.id
-  E.PagoCreado p -> Just p.id
-  E.PagoEditado e -> Just e.pago.id
-  E.PagoBorrado p -> Just p.id
-  E.ItemReclamado r -> Just r.pago.id
-  E.ReclamoDeItemQuitado r -> Just r.pago.id
-  E.NoConsumioMarcado r -> Just r.pago.id
-  E.NoConsumioDesmarcado r -> Just r.pago.id
-  E.RepartijaEditada e -> Just e.pago.id
-  E.TasasDeCambioActualizadas _ -> Nothing
-  E.TransferenciaCreada t -> Just t.id
-  E.TransferenciaEditada e -> Just e.transferencia.id
-  E.TransferenciaSaldada t -> Just t.id
-  E.TransferenciaDesaldada t -> Just t.id
-  E.TransferenciaBorrada t -> Just t.id
+-- | Las entidades a las que afecta el evento, de la más general a la más
+-- específica, para la columna @entidades@: lo de un item también es de su
+-- repartija y de su gasto, así el historial de cualquiera de ellos lo muestra.
+entidadesDeEvento :: ULID -> E.TipoEvento -> [ULID]
+entidadesDeEvento grupoId =
+  ordNub . \case
+    E.GrupoCreado _ -> [grupoId]
+    E.GrupoEditado _ -> [grupoId]
+    E.GrupoCongelado -> [grupoId]
+    E.GrupoDescongelado -> [grupoId]
+    E.TasasDeCambioActualizadas _ -> [grupoId]
+    E.ParticipanteAgregado a -> [a.participante.id]
+    E.ParticipanteEditado e -> [e.participante.id]
+    E.ParticipanteBorrado p -> [p.id]
+    E.ParticipanteReclamado r -> [r.participante.id]
+    E.ParticipanteLiberado r -> [r.participante.id]
+    E.PagoCreado p -> [p.id]
+    E.PagoEditado e -> [e.pago.id]
+    E.PagoBorrado p -> [p.id]
+    E.ItemReclamado r -> [r.pago.id, r.repartija, r.item.id]
+    E.ReclamoDeItemQuitado r -> [r.pago.id, r.repartija, r.item.id]
+    E.NoConsumioMarcado r -> [r.pago.id, r.repartija]
+    E.NoConsumioDesmarcado r -> [r.pago.id, r.repartija]
+    E.RepartijaEditada e -> [e.pago.id, e.repartija] <> fmap (.id) (itemsDeLaAccion e.accion)
+    E.TransferenciaCreada t -> [t.id]
+    E.TransferenciaEditada e -> [e.transferencia.id]
+    E.TransferenciaSaldada t -> [t.id]
+    E.TransferenciaDesaldada t -> [t.id]
+    E.TransferenciaBorrada t -> [t.id]
+  where
+    itemsDeLaAccion = \case
+      E.UnidadesAgregadas item _ -> [item]
+      E.UnidadesQuitadas item _ -> [item]
+      E.UnidadesSeparadas item _ nuevo -> [item, nuevo]
+      E.RepartidoProporcionalmente item -> [item]
+      E.ItemAgregado item _ _ -> [item]
+      E.ItemsUnidos item otro _ -> [item, otro]
 
 payloadDeEvento :: E.TipoEvento -> Value
 payloadDeEvento = \case
@@ -306,6 +316,7 @@ data ReclamoDeItem = ReclamoDeItem
 
 data ReclamoDeNoConsumio = ReclamoDeNoConsumio
   { pago :: RefPago
+  , repartija :: ULID
   , participante :: ULID
   , pagadoYConsumido :: [CambioDePagadoYConsumido]
   }
@@ -618,6 +629,7 @@ desdeReclamoDeNoConsumio :: E.ReclamoDeNoConsumio -> ReclamoDeNoConsumio
 desdeReclamoDeNoConsumio r =
   ReclamoDeNoConsumio
     { pago = desdeRefPago r.pago
+    , repartija = r.repartija
     , participante = r.participante
     , pagadoYConsumido = fmap (desdeCambioDePagadoYConsumido (siempre r.pago.moneda)) r.pagadoYConsumido
     }
@@ -626,6 +638,7 @@ aReclamoDeNoConsumio :: ReclamoDeNoConsumio -> E.ReclamoDeNoConsumio
 aReclamoDeNoConsumio r =
   E.ReclamoDeNoConsumio
     { E.pago = aRefPago r.pago
+    , E.repartija = r.repartija
     , E.participante = r.participante
     , E.pagadoYConsumido = fmap (aCambioDePagadoYConsumido (siempre r.pago.moneda)) r.pagadoYConsumido
     }

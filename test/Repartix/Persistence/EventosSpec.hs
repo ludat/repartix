@@ -3,6 +3,7 @@ module Repartix.Persistence.EventosSpec (
 ) where
 
 import Data.Time (UTCTime (..), addUTCTime, fromGregorian, getCurrentTime)
+import Data.Vector qualified as V
 import Database.Beam (all_, insert, insertValues, runInsert, runSelectReturningList, select)
 import Database.Beam.Postgres (PgJSONB (..))
 import Protolude
@@ -27,7 +28,7 @@ spec = do
               { id = fakeUlid 1
               , grupo = GrupoId grupo
               , tipo = "participante.agregado.v1"
-              , entidad_id = Just (fakeUlid 2)
+              , entidades = V.fromList [fakeUlid 2]
               , actor_user_id = Just (fakeUlid 3)
               , actor_participante_id = Just (fakeUlid 4)
               , payload = PgJSONB (payloadDeEvento (ParticipanteAgregado AltaDeParticipante{participante = RefParticipante{id = fakeUlid 2, nombre = "Juan"}, userId = Nothing}))
@@ -38,7 +39,7 @@ spec = do
               { id = fakeUlid 5
               , grupo = GrupoId grupo
               , tipo = tipoDeEvento GrupoCongelado
-              , entidad_id = Nothing
+              , entidades = V.empty
               , actor_user_id = Nothing
               , actor_participante_id = Nothing
               , payload = PgJSONB (payloadDeEvento GrupoCongelado)
@@ -57,7 +58,7 @@ spec = do
               { id = eventoId
               , grupo = GrupoId grupo
               , tipo
-              , entidad_id = Nothing
+              , entidades = V.empty
               , actor_user_id = Nothing
               , actor_participante_id = Just (fakeUlid 4)
               , payload = PgJSONB payload

@@ -277,6 +277,7 @@ data ReclamoDeItem = ReclamoDeItem
 
 data ReclamoDeNoConsumio = ReclamoDeNoConsumio
   { pago :: RefPago
+  , repartija :: ULID
   , participante :: ULID
   , pagadoYConsumido :: [CambioDePagadoYConsumido]
   }
@@ -371,10 +372,11 @@ reclamoDeItem pago repartija pagadoYConsumido claim =
     , pagadoYConsumido
     }
 
-reclamoDeNoConsumio :: Pago -> [CambioDePagadoYConsumido] -> ParticipanteId -> ReclamoDeNoConsumio
-reclamoDeNoConsumio pago pagadoYConsumido participanteId =
+reclamoDeNoConsumio :: Pago -> Repartija -> [CambioDePagadoYConsumido] -> ParticipanteId -> ReclamoDeNoConsumio
+reclamoDeNoConsumio pago repartija pagadoYConsumido participanteId =
   ReclamoDeNoConsumio
     { pago = refPago pago
+    , repartija = repartija.id
     , participante = participanteId2ULID participanteId
     , pagadoYConsumido
     }

@@ -177,6 +177,7 @@ library database
     , unix
     , unliftio-core
     , unordered-containers
+    , vector
     , wai
     , wai-app-static
     , wai-extra

@@ -1,11 +1,12 @@
 [
   {
     "pago": {
-      "id": "01MAGD7RREHX4QE4HTK68D4VS1",
+      "id": "01KDVDNA00000000000000000E",
       "moneda": "ARS",
-      "nombre": "Cena en el centro"
+      "nombre": "Cena"
     },
-    "participante": "01MAGD7R9QSQ8BBDG64PED4KH7",
+    "repartija": "01KDVDNA00000000000000000K",
+    "participante": "01KDVDNA000000000000000004",
     "pagadoYConsumido": [
     ]
   }

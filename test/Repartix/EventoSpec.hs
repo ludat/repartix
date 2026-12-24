@@ -10,7 +10,7 @@ import Test.Hspec
 
 import Repartix
 import Repartix.Evento
-import Repartix.Persistence.EventoGuardado (entidadDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
+import Repartix.Persistence.EventoGuardado (entidadesDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
 import Repartix.TestUtils
 
 juan :: Participante
@@ -256,10 +256,25 @@ spec = do
       edicion (UnirItems (fakeUlid 31) (fakeUlid 32) "Todo")
         `shouldBe` ItemsUnidos (RefItem (fakeUlid 31) "Cerveza") (RefItem (fakeUlid 32) "Papas") "Todo"
 
-  describe "entidadDeEvento" $ do
-    it "lo de una repartija es del pago" $
-      entidadDeEvento (NoConsumioMarcado ReclamoDeNoConsumio{pago = refPago pago, participante = ana.id, pagadoYConsumido = []})
-        `shouldBe` Just pago.pagoId
+  describe "entidadesDeEvento" $ do
+    let grupoId = fakeUlid 99
+        cerveza = RefItem (fakeUlid 31) "Cerveza"
+        papas = RefItem (fakeUlid 32) "Papas"
+
+    it "lo del grupo es del grupo" $
+      entidadesDeEvento grupoId GrupoCongelado `shouldBe` [grupoId]
+
+    it "lo de una repartija es también de su gasto" $
+      entidadesDeEvento grupoId (NoConsumioMarcado ReclamoDeNoConsumio{pago = refPago pago, repartija = repartija.id, participante = ana.id, pagadoYConsumido = []})
+        `shouldBe` [pago.pagoId, repartija.id]
+
+    it "lo de un item es también de su repartija y de su gasto" $
+      entidadesDeEvento grupoId (ItemReclamado ReclamoDeItem{pago = refPago pago, repartija = repartija.id, item = cerveza, participante = ana.id, cantidad = Nothing, pagadoYConsumido = []})
+        `shouldBe` [pago.pagoId, repartija.id, cerveza.id]
+
+    it "una acción que toca dos items es de los dos" $
+      entidadesDeEvento grupoId (RepartijaEditada EdicionDeRepartija{pago = refPago pago, repartija = repartija.id, accion = ItemsUnidos cerveza papas "Todo", pagadoYConsumido = []})
+        `shouldBe` [pago.pagoId, repartija.id, cerveza.id, papas.id]
 
   describe "edicionDePago cuando el reparto da lo mismo" $ do
     it "es Nothing si solo cambió el orden de las partes" $ do

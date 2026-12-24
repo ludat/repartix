@@ -105,6 +105,7 @@ import Data.Pool qualified as Pool
 import Data.String (String)
 import Data.Text qualified as Text
 import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
+import Data.Vector qualified as V
 import Database.Beam as Beam
 import Database.Beam.Backend.SQL (BeamSqlBackendCanSerialize)
 import Database.Beam.Postgres hiding (Pg)
@@ -119,7 +120,7 @@ import Preludat
 import Repartix qualified as M
 import Repartix.Evento qualified as E
 import Repartix.FechaActual (MonadFechaActual (..))
-import Repartix.Persistence.EventoGuardado (entidadDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
+import Repartix.Persistence.EventoGuardado (entidadesDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Migration_2026_05_26_FixDates qualified as FixDates
 import Repartix.Persistence.Pg
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado (..))
@@ -1540,18 +1541,18 @@ marcarNoConsumio actor ubicacion participanteId = do
         )
         (onConflict anyConflict onConflictDoNothing)
         (Just identity)
-  recalcularRepartija ubicacion $ \pago _ pagadoYConsumido ->
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
     unless (null marcados)
       $ registrarEvento ubicacion.grupoId actor
-      $ E.NoConsumioMarcado (E.reclamoDeNoConsumio pago pagadoYConsumido participanteId)
+      $ E.NoConsumioMarcado (E.reclamoDeNoConsumio pago repartija pagadoYConsumido participanteId)
 
 desmarcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
 desmarcarNoConsumio actor ubicacion participanteId = do
   desmarcado <- borrarNoConsumio ubicacion.repartijaId participanteId
-  recalcularRepartija ubicacion $ \pago _ pagadoYConsumido ->
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
     when desmarcado
       $ registrarEvento ubicacion.grupoId actor
-      $ E.NoConsumioDesmarcado (E.reclamoDeNoConsumio pago pagadoYConsumido participanteId)
+      $ E.NoConsumioDesmarcado (E.reclamoDeNoConsumio pago repartija pagadoYConsumido participanteId)
 
 borrarNoConsumio :: ULID -> M.ParticipanteId -> Pg Bool
 borrarNoConsumio repartijaId participanteId = do
@@ -2197,7 +2198,7 @@ filaDeEvento grupoId actor eventoId ocurridoAt evento =
     { id = eventoId
     , grupo = GrupoId grupoId
     , tipo = tipoDeEvento evento
-    , entidad_id = entidadDeEvento evento
+    , entidades = V.fromList (entidadesDeEvento grupoId evento)
     , actor_user_id = actor.userId
     , actor_participante_id = actor.participante
     , payload = PgJSONB (payloadDeEvento evento)

@@ -1338,6 +1338,7 @@ jsonEncReclamoDeItem  val =
 
 type alias ReclamoDeNoConsumio  =
    { pago: RefPago
+   , repartija: ULID
    , participante: ULID
    , pagadoYConsumido: (List CambioDePagadoYConsumido)
    }
@@ -1346,6 +1347,7 @@ jsonDecReclamoDeNoConsumio : Json.Decode.Decoder ( ReclamoDeNoConsumio )
 jsonDecReclamoDeNoConsumio =
    Json.Decode.succeed ReclamoDeNoConsumio
    |> required "pago" (jsonDecRefPago)
+   |> required "repartija" (jsonDecULID)
    |> required "participante" (jsonDecULID)
    |> required "pagadoYConsumido" (Json.Decode.list (jsonDecCambioDePagadoYConsumido))
 
@@ -1353,6 +1355,7 @@ jsonEncReclamoDeNoConsumio : ReclamoDeNoConsumio -> Value
 jsonEncReclamoDeNoConsumio  val =
    Json.Encode.object
    [ ("pago", jsonEncRefPago val.pago)
+   , ("repartija", jsonEncULID val.repartija)
    , ("participante", jsonEncULID val.participante)
    , ("pagadoYConsumido", (Json.Encode.list jsonEncCambioDePagadoYConsumido) val.pagadoYConsumido)
    ]

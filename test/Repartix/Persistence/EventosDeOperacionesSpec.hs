@@ -215,7 +215,7 @@ spec = do
       (grupo, ana, juan) <- runDb grupoDeDos
       pago <- runDb $ savePago sinActor grupo.id (conRepartija ana)
       let repartija = repartijaDe pago
-          reclamo = ReclamoDeNoConsumio{pago = refPago pago, participante = juan.id, pagadoYConsumido = []}
+          reclamo = ReclamoDeNoConsumio{pago = refPago pago, repartija = repartija.id, participante = juan.id, pagadoYConsumido = []}
       eventos <- runDb $ loQueRegistra grupo.id $ do
         _ <- enRepartija repartija.id $ \u -> marcarNoConsumio actorDePrueba u (ParticipanteId juan.id)
         _ <- enRepartija repartija.id $ \u -> marcarNoConsumio actorDePrueba u (ParticipanteId juan.id)
