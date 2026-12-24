@@ -1,4 +1,4 @@
-module Utils.Telemetry exposing (Feedback, Severity, TelemetryEvent, changelogFeedback, click, codigoDeLoginRechazado, crearGrupo, feedbackGeneral, gastoEdicionAbandonada, preferenciasIlegibles, repartijaAccion, repartijaAyudaAbierta, repartijaDetalleDeItemAbierto, repartijaFiltro, repartijaParticipantesExpandidos, repartijaFeedback, repartijaFeedbackComentario, seccionVista, severityToString, trackDecodeErrors)
+module Utils.Telemetry exposing (Feedback, Severity, TelemetryEvent, changelogFeedback, click, codigoDeLoginRechazado, crearGrupo, feedbackGeneral, gastoEdicionAbandonada, preferenciasIlegibles, repartijaAccion, repartijaAyudaAbierta, repartijaDetalleDeItemAbierto, repartijaFeedback, repartijaFeedbackComentario, repartijaFiltro, repartijaParticipantesExpandidos, seccionVista, severityToString, trackDecodeErrors)
 
 import Html
 import Html.Attributes
