@@ -1206,6 +1206,7 @@ viewParticipantes model grupo repartija =
                 filas =
                     repartija.claims
                         |> List.filter (\c -> c.participante == p.id)
+                        |> List.sortBy .itemId
                         |> List.filterMap
                             (\c ->
                                 repartija.items
