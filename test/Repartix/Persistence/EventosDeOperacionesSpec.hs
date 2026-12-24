@@ -128,9 +128,10 @@ spec = do
                      ( actorDePrueba
                      , PagoEditado
                          EdicionDePago
-                           { pago = RefPago{id = pago.pagoId, nombre = "Cena del sábado"}
+                           { pago = RefPago{id = pago.pagoId, nombre = "Cena del sábado", moneda = ARS}
                            , nombre = cambio "Cena" "Cena del sábado"
                            , monto = Nothing
+                           , moneda = Nothing
                            , fecha = Nothing
                            , pagadores = Nothing
                            , deudores = cambio (porPartesDeEvento [MontoFijo 100 (ParticipanteId juan.id)]) (porPartesDeEvento [MontoFijo 100 (ParticipanteId carlos.id)])
@@ -316,6 +317,7 @@ spec = do
                                 , from = cambio ana.id juan.id
                                 , to = cambio juan.id ana.id
                                 , monto = Nothing
+                                , moneda = Nothing
                                 }
                           , TransferenciaSaldada (datos creada)
                           , TransferenciaDesaldada (datos creada)
@@ -400,11 +402,11 @@ conDeudores deudores pago =
     , deudores
     }
 
-ars :: Integer -> Dinero
-ars unidades = Dinero{moneda = ARS, unidades = UnidadesMinimas unidades}
+ars :: Integer -> Monto
+ars = mkMonto 2
 
 porPartesDeEvento :: [Parte] -> DistribucionDeEvento
-porPartesDeEvento = distribucionPorPartes . fmap (parteDeEvento ARS)
+porPartesDeEvento = distribucionPorPartes
 
 deudoresDeLaEdicion :: TipoEvento -> Maybe (Cambio DistribucionDeEvento)
 deudoresDeLaEdicion = \case
@@ -423,5 +425,5 @@ conIdYNombre pagoId nombre pago =
     , deudores = pago.deudores
     }
 
-eventosRecientes :: ULID -> Pg [EventoGuardado]
+eventosRecientes :: ULID -> Pg [Evento]
 eventosRecientes grupoId = (.eventos) <$> fetchEventos grupoId Nothing

@@ -2,90 +2,19 @@
   {
     "pago": {
       "id": "01MAGD7RD325DT4W886W01VX4Z",
+      "moneda": "ARS",
       "nombre": "Supermercado y bebidas"
     },
     "fecha": null,
     "monto": {
-      "antes": {
-        "moneda": "ARS",
-        "unidades": 4550000
-      },
-      "despues": {
-        "moneda": "ARS",
-        "unidades": 5200000
-      }
+      "antes": 4550000,
+      "despues": 5200000
     },
+    "moneda": null,
     "nombre": {
       "antes": "Supermercado",
       "despues": "Supermercado y bebidas"
     },
-    "pagadoYConsumido": [
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 1516667
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 1300000
-          }
-        },
-        "participante": "01MAGD7R7BQSC7120238VVE19N"
-      },
-      {
-        "pagado": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 4550000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 5200000
-          }
-        },
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 1516666
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 1300000
-          }
-        },
-        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 1516667
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 1300000
-          }
-        },
-        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 1300000
-          }
-        },
-        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
-      }
-    ],
     "deudores": {
       "antes": {
         "DistribucionPorPartes": [
@@ -137,46 +66,55 @@
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD",
       "01MAGD7R9QSQ8BBDG64PED4KH7"
+    ],
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 1516667,
+          "despues": 1300000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "antes": 4550000,
+          "despues": 5200000
+        },
+        "consumido": {
+          "antes": 1516666,
+          "despues": 1300000
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 1516667,
+          "despues": 1300000
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 0,
+          "despues": 1300000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
     ]
   },
   {
     "pago": {
       "id": "01MAGD7RD325DT4W886W01VX4Z",
+      "moneda": "ARS",
       "nombre": "Supermercado y bebidas"
     },
     "fecha": null,
     "monto": null,
+    "moneda": null,
     "nombre": null,
-    "pagadoYConsumido": [
-      {
-        "pagado": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 5200000
-          }
-        },
-        "consumido": null,
-        "participante": "01MAGD7R7BQSC7120238VVE19N"
-      },
-      {
-        "pagado": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 5200000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 0
-          }
-        },
-        "consumido": null,
-        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
-      }
-    ],
     "deudores": null,
     "pagadores": {
       "antes": {
@@ -203,74 +141,36 @@
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD",
       "01MAGD7R9QSQ8BBDG64PED4KH7"
+    ],
+    "pagadoYConsumido": [
+      {
+        "pagado": {
+          "antes": 0,
+          "despues": 5200000
+        },
+        "consumido": null,
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": {
+          "antes": 5200000,
+          "despues": 0
+        },
+        "consumido": null,
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      }
     ]
   },
   {
     "pago": {
       "id": "01MAGD7RC2WHHZY251YW5G174T",
+      "moneda": "ARS",
       "nombre": "Cabaña"
     },
     "fecha": null,
     "monto": null,
+    "moneda": null,
     "nombre": null,
-    "pagadoYConsumido": [
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 6000000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 10500000
-          }
-        },
-        "participante": "01MAGD7R7BQSC7120238VVE19N"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 6000000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 5250000
-          }
-        },
-        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 6000000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 5250000
-          }
-        },
-        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 6000000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 3000000
-          }
-        },
-        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
-      }
-    ],
     "deudores": {
       "antes": {
         "DistribucionPorPartes": [
@@ -315,10 +215,7 @@
           },
           {
             "cuota": null,
-            "montoFijo": {
-              "moneda": "ARS",
-              "unidades": 3000000
-            },
+            "montoFijo": 3000000,
             "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
           }
         ]
@@ -330,92 +227,52 @@
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD",
       "01MAGD7R9QSQ8BBDG64PED4KH7"
-    ]
-  },
-  {
-    "pago": {
-      "id": "01MAGD7RE2NS5EDTMKVDNMN913",
-      "nombre": "Bodega Catena"
-    },
-    "fecha": null,
-    "monto": null,
-    "nombre": null,
+    ],
     "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 3000
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 4000
-          }
+          "antes": 6000000,
+          "despues": 10500000
         },
         "participante": "01MAGD7R7BQSC7120238VVE19N"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 3000
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 4000
-          }
+          "antes": 6000000,
+          "despues": 5250000
         },
         "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
       },
       {
-        "pagado": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 12000
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 6000
-          }
-        },
+        "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 3000
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 0
-          }
+          "antes": 6000000,
+          "despues": 5250000
         },
         "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
       },
       {
-        "pagado": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 6000
-          }
-        },
+        "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "USD",
-            "unidades": 3000
-          },
-          "despues": {
-            "moneda": "USD",
-            "unidades": 4000
-          }
+          "antes": 6000000,
+          "despues": 3000000
         },
         "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
       }
-    ],
+    ]
+  },
+  {
+    "pago": {
+      "id": "01MAGD7RE2NS5EDTMKVDNMN913",
+      "moneda": "USD",
+      "nombre": "Bodega Catena"
+    },
+    "fecha": null,
+    "monto": null,
+    "moneda": null,
+    "nombre": null,
     "deudores": {
       "antes": {
         "DistribucionPorPartes": [
@@ -491,11 +348,52 @@
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD",
       "01MAGD7R9QSQ8BBDG64PED4KH7"
+    ],
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 3000,
+          "despues": 4000
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 3000,
+          "despues": 4000
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": {
+          "antes": 12000,
+          "despues": 6000
+        },
+        "consumido": {
+          "antes": 3000,
+          "despues": 0
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      },
+      {
+        "pagado": {
+          "antes": 0,
+          "despues": 6000
+        },
+        "consumido": {
+          "antes": 3000,
+          "despues": 4000
+        },
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
     ]
   },
   {
     "pago": {
       "id": "01MAGD7RC2WHHZY251YW5G174T",
+      "moneda": "ARS",
       "nombre": "Cabaña"
     },
     "fecha": {
@@ -503,8 +401,8 @@
       "despues": "2026-12-19"
     },
     "monto": null,
+    "moneda": null,
     "nombre": null,
-    "pagadoYConsumido": [],
     "deudores": null,
     "pagadores": null,
     "participantes": [
@@ -512,63 +410,24 @@
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD",
       "01MAGD7R9QSQ8BBDG64PED4KH7"
+    ],
+    "pagadoYConsumido": [
     ]
   },
   {
     "pago": {
       "id": "01MAGD7RREHX4QE4HTK68D4VS1",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
     "fecha": null,
     "monto": null,
+    "moneda": null,
     "nombre": null,
-    "pagadoYConsumido": [
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 914285
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 2133333
-          }
-        },
-        "participante": "01MAGD7R7BQSC7120238VVE19N"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 914286
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 2133334
-          }
-        },
-        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
-      },
-      {
-        "pagado": null,
-        "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 4571429
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 2133333
-          }
-        },
-        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
-      }
-    ],
     "deudores": {
       "antes": {
-        "DistribucionPorRepartija": []
+        "DistribucionPorRepartija": [
+        ]
       },
       "despues": {
         "DistribucionPorPartes": [
@@ -595,6 +454,32 @@
       "01MAGD7R7BQSC7120238VVE19N",
       "01MAGD7R8RE2CATVEW0EWSTVXH",
       "01MAGD7R97D9X8YR2BJ0D9R7AD"
+    ],
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 914285,
+          "despues": 2133333
+        },
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 914286,
+          "despues": 2133334
+        },
+        "participante": "01MAGD7R8RE2CATVEW0EWSTVXH"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 4571429,
+          "despues": 2133333
+        },
+        "participante": "01MAGD7R97D9X8YR2BJ0D9R7AD"
+      }
     ]
   }
 ]

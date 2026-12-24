@@ -11,7 +11,7 @@ import Test.Hspec
 import Repartix (Moneda (..))
 import Repartix.Evento
 import Repartix.Persistence (Pg, fetchEventos, registrarEvento)
-import Repartix.Persistence.FormatoDeEvento (payloadDeEvento, tipoDeEvento)
+import Repartix.Persistence.EventoGuardado (payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Schema (EventoGrupoT (..), GrupoT (..), PrimaryKey (GrupoId), RepartixDb (..), db)
 import Repartix.Persistence.SpecHook
 import Repartix.TestUtils (fakeUlid)
@@ -135,7 +135,7 @@ spec = do
         fetchEventos grupo Nothing
       (length pagina.eventos, pagina.siguiente) `shouldBe` (50, Nothing)
 
-eventosDe :: ULID -> Pg [EventoGuardado]
+eventosDe :: ULID -> Pg [Evento]
 eventosDe grupo = (.eventos) <$> fetchEventos grupo Nothing
 
 grupoSinEventos :: Pg ULID

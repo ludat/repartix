@@ -6,27 +6,22 @@
     },
     "pago": {
       "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
+    "cantidad": 2,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHX9RR5G29HF29N5VR7H4W",
     "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 6400000
-          }
+          "antes": 0,
+          "despues": 6400000
         },
         "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
       }
-    ],
-    "cantidad": 2,
-    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
-    "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+    ]
   },
   {
     "item": {
@@ -35,41 +30,30 @@
     },
     "pago": {
       "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
+    "cantidad": 2,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87",
     "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 6400000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 3200000
-          }
+          "antes": 6400000,
+          "despues": 3200000
         },
         "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 3200000
-          }
+          "antes": 0,
+          "despues": 3200000
         },
         "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
       }
-    ],
-    "cantidad": 2,
-    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
-    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+    ]
   },
   {
     "item": {
@@ -78,55 +62,38 @@
     },
     "pago": {
       "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
+    "cantidad": null,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXCRV17K4ZDN0GTE1HD81",
     "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 3200000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 914286
-          }
+          "antes": 3200000,
+          "despues": 914286
         },
         "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 3200000
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 914286
-          }
+          "antes": 3200000,
+          "despues": 914286
         },
         "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 0
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 4571428
-          }
+          "antes": 0,
+          "despues": 4571428
         },
         "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
       }
-    ],
-    "cantidad": null,
-    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
-    "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+    ]
   },
   {
     "item": {
@@ -135,54 +102,37 @@
     },
     "pago": {
       "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
+    "cantidad": null,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87",
     "pagadoYConsumido": [
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 914286
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 640000
-          }
+          "antes": 914286,
+          "despues": 640000
         },
         "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 914286
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 2560000
-          }
+          "antes": 914286,
+          "despues": 2560000
         },
         "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
       },
       {
         "pagado": null,
         "consumido": {
-          "antes": {
-            "moneda": "ARS",
-            "unidades": 4571428
-          },
-          "despues": {
-            "moneda": "ARS",
-            "unidades": 3200000
-          }
+          "antes": 4571428,
+          "despues": 3200000
         },
         "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
       }
-    ],
-    "cantidad": null,
-    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
-    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+    ]
   }
 ]

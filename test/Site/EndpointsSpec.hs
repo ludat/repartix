@@ -22,7 +22,7 @@ import Test.Hspec
 
 import Preludat
 import Repartix hiding (aplicarAccionDeRepartija)
-import Repartix.Evento (EventoGuardado (..), PaginaDeEventos (..))
+import Repartix.Evento (Evento (..), PaginaDeEventos (..))
 import Repartix.FechaActual (fechasDeTest)
 import Repartix.Persistence (ContextoPg (..), EspiaDeQueries (..), conTransaccionDeEscritura, createUser, makePool)
 import Repartix.PgRoll qualified as PgRoll
@@ -373,13 +373,13 @@ reclamarItem e = do
 marcarQueJuanNoConsumio :: Escenario -> Session ()
 marcarQueJuanNoConsumio e = void $ pedirOk @RepartijaForFrontend (pedido methodPut (repartija e "/no-consumieron/" <> show e.juan.id) Nothing)
 
-primerEvento :: Escenario -> Session EventoGuardado
+primerEvento :: Escenario -> Session Evento
 primerEvento e =
   pedirOk @PaginaDeEventos (pedido methodGet (grupo e "/eventos") Nothing) <&> \pagina -> case pagina.eventos of
     evento : _ -> evento
     [] -> panic "el grupo no tiene eventos"
 
-ultimoEvento :: Escenario -> Session EventoGuardado
+ultimoEvento :: Escenario -> Session Evento
 ultimoEvento e =
   pedirOk @PaginaDeEventos (pedido methodGet (grupo e "/eventos") Nothing) <&> \pagina -> case lastMay pagina.eventos of
     Just evento -> evento

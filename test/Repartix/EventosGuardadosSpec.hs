@@ -14,7 +14,7 @@ import System.FilePath (dropExtension, (</>))
 import Test.Hspec
 
 import Repartix.Evento
-import Repartix.Persistence.FormatoDeEvento (leerEvento, payloadDeEvento, tipoDeEvento)
+import Repartix.Persistence.EventoGuardado (leerEvento, payloadDeEvento, tipoDeEvento)
 
 directorio :: FilePath
 directorio = "test/golden/eventos"

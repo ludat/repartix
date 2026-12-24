@@ -1,21 +1,7 @@
-{-# LANGUAGE DerivingStrategies #-}
 {-# LANGUAGE StrictData #-}
 {-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE NoFieldSelectors #-}
 
--- | Lo que le pasó a un grupo, para mostrarlo en su historial.
---
--- Cada evento lleva una foto de lo necesario para mostrarlo (nombres, montos),
--- porque lo que describe puede no existir más: el evento de un pago borrado
--- tiene que poder decir qué pago era sin ir a buscarlo a @pagos@.
---
--- El JSON de los datos de cada evento es lo que se guarda en
--- @eventos_grupo.payload@ (ver "Repartix.Persistence.FormatoDeEvento"), y los
--- eventos guardados no se tocan nunca. Por eso estos tipos no usan tipos del
--- dominio (cambiar 'Parte' o 'Monto' no puede cambiar lo guardado) y cada monto
--- lleva su moneda. Agregar campos 'Maybe' es seguro; para cambiar otra cosa hace
--- falta un tipo de evento nuevo que conviva con el viejo. @test/golden/eventos@
--- tiene payloads de cada tipo que se tienen que seguir pudiendo leer.
 module Repartix.Evento (
   AccionEnRepartija (..),
   Actor (..),
@@ -29,17 +15,12 @@ module Repartix.Evento (
   EdicionDePago (..),
   DistribucionDeEvento (..),
   PagoAnterior (..),
-  ParteDeEvento (..),
   TasaDeEvento (..),
-  UnidadesMinimas (..),
-  Dinero (..),
-  dinero,
-  parteDeEvento,
   cambioDeTasas,
   EdicionDeParticipante (..),
   EdicionDeRepartija (..),
   EdicionDeTransferencia (..),
-  EventoGuardado (..),
+  Evento (..),
   LecturaDeEvento (..),
   EventoIlegible (..),
   Novedades (..),
@@ -85,7 +66,7 @@ import Repartix.AccionDeRepartija (AccionDeRepartija (..))
 import Repartix.Core (Grupo (..), Pago (..), ResumenGasto (..), getResumenGasto)
 import Repartix.Deudas (Distribucion (..), DistribucionPartes (..), Parte (..), TipoDistribucion (..), Transferencia (..))
 import Repartix.Moneda (Moneda, escalaDe)
-import Repartix.Monto (Monto, mantisaEn)
+import Repartix.Monto (Monto, mantisaEn, mkMonto)
 import Repartix.Netos (comoPorParticipante)
 import Repartix.Participante (Participante (..), ParticipanteId, participanteId2ULID)
 import Repartix.PorParticipante qualified as PorParticipante
@@ -132,7 +113,7 @@ data Actor = Actor
 sinActor :: Actor
 sinActor = Actor{userId = Nothing, participante = Nothing}
 
-data EventoGuardado = EventoGuardado
+data Evento = Evento
   { id :: ULID
   , actor :: Actor
   , evento :: LecturaDeEvento
@@ -152,7 +133,7 @@ data EventoIlegible = EventoIlegible
   deriving (Show, Eq, Generic)
 
 data PaginaDeEventos = PaginaDeEventos
-  { eventos :: [EventoGuardado]
+  { eventos :: [Evento]
   , siguiente :: Maybe ULID
   }
   deriving (Show, Eq, Generic)
@@ -171,26 +152,11 @@ data Cambio a = Cambio
   }
   deriving (Show, Eq, Generic)
 
-newtype UnidadesMinimas = UnidadesMinimas Integer
-  deriving stock (Generic)
-  deriving newtype (Show, Eq, Ord, Num)
-
-data Dinero = Dinero
-  { moneda :: Moneda
-  , unidades :: UnidadesMinimas
-  }
-  deriving (Show, Eq, Generic)
-
-data ParteDeEvento = ParteDeEvento
-  { participante :: ULID
-  , montoFijo :: Maybe Dinero
-  , cuota :: Maybe Int
-  }
-  deriving (Show, Eq, Generic)
-
 data TasaDeEvento = TasaDeEvento
-  { una :: Dinero
-  , otra :: Dinero
+  { unaMoneda :: Moneda
+  , otraMoneda :: Moneda
+  , unMonto :: Monto
+  , otroMonto :: Monto
   }
   deriving (Show, Eq, Generic)
 
@@ -203,6 +169,7 @@ data RefParticipante = RefParticipante
 data RefPago = RefPago
   { id :: ULID
   , nombre :: Text
+  , moneda :: Moneda
   }
   deriving (Show, Eq, Generic)
 
@@ -251,15 +218,16 @@ data ReclamoDeParticipante = ReclamoDeParticipante
 
 data PagadoYConsumidoDeParticipante = PagadoYConsumidoDeParticipante
   { participante :: ULID
-  , pagado :: Dinero
-  , consumido :: Dinero
+  , pagado :: Monto
+  , consumido :: Monto
   }
   deriving (Show, Eq, Generic)
 
 data DatosDePago = DatosDePago
   { id :: ULID
   , nombre :: Text
-  , monto :: Dinero
+  , monto :: Monto
+  , moneda :: Moneda
   , fecha :: Day
   , pagadoYConsumido :: [PagadoYConsumidoDeParticipante]
   }
@@ -268,7 +236,8 @@ data DatosDePago = DatosDePago
 data EdicionDePago = EdicionDePago
   { pago :: RefPago
   , nombre :: Maybe (Cambio Text)
-  , monto :: Maybe (Cambio Dinero)
+  , monto :: Maybe (Cambio Monto)
+  , moneda :: Maybe (Cambio Moneda)
   , fecha :: Maybe (Cambio Day)
   , pagadores :: Maybe (Cambio DistribucionDeEvento)
   , deudores :: Maybe (Cambio DistribucionDeEvento)
@@ -278,7 +247,7 @@ data EdicionDePago = EdicionDePago
   deriving (Show, Eq, Generic)
 
 data DistribucionDeEvento
-  = DistribucionPorPartes [ParteDeEvento]
+  = DistribucionPorPartes [Parte]
   | DistribucionPorRepartija
   deriving (Show, Eq, Generic)
 
@@ -291,8 +260,8 @@ data PagoAnterior = PagoAnterior
 
 data CambioDePagadoYConsumido = CambioDePagadoYConsumido
   { participante :: ULID
-  , pagado :: Maybe (Cambio Dinero)
-  , consumido :: Maybe (Cambio Dinero)
+  , pagado :: Maybe (Cambio Monto)
+  , consumido :: Maybe (Cambio Monto)
   }
   deriving (Show, Eq, Generic)
 
@@ -331,7 +300,7 @@ data AccionEnRepartija
   | -- | El item, que deja de existir: su monto pasa a la propina.
     RepartidoProporcionalmente RefItem
   | -- | El item nuevo, su monto total y sus unidades.
-    ItemAgregado RefItem Dinero Int
+    ItemAgregado RefItem Monto Int
   | -- | El item que queda (con el nombre de antes), el que desaparece y el
     -- nombre que queda.
     ItemsUnidos RefItem RefItem Text
@@ -347,7 +316,8 @@ data DatosDeTransferencia = DatosDeTransferencia
   { id :: ULID
   , from :: ULID
   , to :: ULID
-  , monto :: Dinero
+  , monto :: Monto
+  , moneda :: Moneda
   }
   deriving (Show, Eq, Generic)
 
@@ -356,7 +326,8 @@ data EdicionDeTransferencia = EdicionDeTransferencia
   { transferencia :: DatosDeTransferencia
   , from :: Maybe (Cambio ULID)
   , to :: Maybe (Cambio ULID)
-  , monto :: Maybe (Cambio Dinero)
+  , monto :: Maybe (Cambio Monto)
+  , moneda :: Maybe (Cambio Moneda)
   }
   deriving (Show, Eq, Generic)
 
@@ -373,7 +344,7 @@ altaDeParticipante p =
   AltaDeParticipante{participante = refParticipante p, userId = fmap (.id) p.user}
 
 refPago :: Pago -> RefPago
-refPago p = RefPago{id = p.pagoId, nombre = p.nombre}
+refPago p = RefPago{id = p.pagoId, nombre = p.nombre, moneda = p.moneda}
 
 refItem :: RepartijaItem -> RefItem
 refItem i = RefItem{id = i.id, nombre = i.nombre}
@@ -413,7 +384,8 @@ datosDePago p =
   DatosDePago
     { id = p.pagoId
     , nombre = p.nombre
-    , monto = dinero p.moneda p.monto
+    , monto = enMoneda p.moneda p.monto
+    , moneda = p.moneda
     , fecha = p.fecha
     , pagadoYConsumido = pagadoYConsumidoDePago p
     }
@@ -424,7 +396,8 @@ datosDeTransferencia t =
     { id = t.id
     , from = participanteId2ULID t.from
     , to = participanteId2ULID t.to
-    , monto = dinero t.moneda t.monto
+    , monto = enMoneda t.moneda t.monto
+    , moneda = t.moneda
     }
 
 -- | Las ediciones devuelven 'Nothing' cuando no cambió nada: guardar el mismo
@@ -453,7 +426,7 @@ pagadoYConsumidoDePago :: Pago -> [PagadoYConsumidoDeParticipante]
 pagadoYConsumidoDePago pago =
   Map.unionWith sumar (porUlid (\monto -> (monto, 0)) resumen.pagado) (porUlid (\monto -> (0, monto)) resumen.consumido)
     & Map.toList
-    & fmap (\(participante, (pagado, consumido)) -> PagadoYConsumidoDeParticipante{participante, pagado = dinero pago.moneda pagado, consumido = dinero pago.moneda consumido})
+    & fmap (\(participante, (pagado, consumido)) -> PagadoYConsumidoDeParticipante{participante, pagado = enMoneda pago.moneda pagado, consumido = enMoneda pago.moneda consumido})
   where
     resumen = getResumenGasto pago
     porUlid armar netos =
@@ -463,31 +436,35 @@ pagadoYConsumidoDePago pago =
         & Map.fromList
     sumar (pagadoA, consumidoA) (pagadoB, consumidoB) = (pagadoA + pagadoB, consumidoA + consumidoB)
 
-dinero :: Moneda -> Monto -> Dinero
-dinero moneda monto = Dinero{moneda, unidades = UnidadesMinimas (mantisaEn (escalaDe moneda) monto)}
-
-parteDeEvento :: Moneda -> Parte -> ParteDeEvento
-parteDeEvento moneda = \case
-  MontoFijo monto p -> ParteDeEvento{participante = participanteId2ULID p, montoFijo = Just (dinero moneda monto), cuota = Nothing}
-  Ponderado n p -> ParteDeEvento{participante = participanteId2ULID p, montoFijo = Nothing, cuota = Just (fromIntegral n)}
-  PonderadoYMontoFijo monto n p -> ParteDeEvento{participante = participanteId2ULID p, montoFijo = Just (dinero moneda monto), cuota = Just (fromIntegral n)}
+enMoneda :: Moneda -> Monto -> Monto
+enMoneda moneda monto = mkMonto escala (mantisaEn escala monto)
+  where
+    escala = escalaDe moneda
 
 tasaDeEvento :: TasaDeCambio -> TasaDeEvento
 tasaDeEvento t =
   TasaDeEvento
-    { una = dinero t.unaMoneda t.unMonto
-    , otra = dinero t.otraMoneda t.otroMonto
+    { unaMoneda = t.unaMoneda
+    , otraMoneda = t.otraMoneda
+    , unMonto = enMoneda t.unaMoneda t.unMonto
+    , otroMonto = enMoneda t.otraMoneda t.otroMonto
     }
 
 cambioDeTasas :: Moneda -> [TasaDeCambio] -> CambioDeTasas
 cambioDeTasas moneda tasas = CambioDeTasas{moneda, tasas = fmap tasaDeEvento tasas}
 
-distribucionPorPartes :: [ParteDeEvento] -> DistribucionDeEvento
-distribucionPorPartes = DistribucionPorPartes . sortOn (.participante)
+distribucionPorPartes :: [Parte] -> DistribucionDeEvento
+distribucionPorPartes = DistribucionPorPartes . sortOn (participanteId2ULID . participanteDeParte)
 
-distribucionDeEvento :: Moneda -> Distribucion -> DistribucionDeEvento
-distribucionDeEvento moneda distribucion = case distribucion.tipo of
-  TipoDistribucionPartes partes -> distribucionPorPartes (fmap (parteDeEvento moneda) partes.partes)
+participanteDeParte :: Parte -> ParticipanteId
+participanteDeParte = \case
+  MontoFijo _ p -> p
+  Ponderado _ p -> p
+  PonderadoYMontoFijo _ _ p -> p
+
+distribucionDeEvento :: Distribucion -> DistribucionDeEvento
+distribucionDeEvento distribucion = case distribucion.tipo of
+  TipoDistribucionPartes partes -> distribucionPorPartes partes.partes
   TipoDistribucionRepartija _ -> DistribucionPorRepartija
 
 edicionDePago :: PagoAnterior -> Pago -> Maybe EdicionDePago
@@ -496,16 +473,18 @@ edicionDePago anterior pagoNuevo =
   where
     viejo = anterior.datos
     nuevo = datosDePago pagoNuevo
-    cambioDeDistribucion antes despues = antes >>= \a -> cambio a (distribucionDeEvento pagoNuevo.moneda despues)
+    cambioDeMoneda = cambio viejo.moneda nuevo.moneda
+    cambioDeDistribucion antes despues = antes >>= \a -> cambio a (distribucionDeEvento despues)
     edicion =
       EdicionDePago
-        { pago = RefPago{id = nuevo.id, nombre = nuevo.nombre}
+        { pago = refPago pagoNuevo
         , nombre = cambio viejo.nombre nuevo.nombre
-        , monto = cambio viejo.monto nuevo.monto
+        , monto = cambioDeMonto (isJust cambioDeMoneda) viejo.monto nuevo.monto
+        , moneda = cambioDeMoneda
         , fecha = cambio viejo.fecha nuevo.fecha
         , pagadores = cambioDeDistribucion anterior.pagadores pagoNuevo.pagadores
         , deudores = cambioDeDistribucion anterior.deudores pagoNuevo.deudores
-        , pagadoYConsumido = cambiosDePagadoYConsumido viejo.monto.moneda viejo.pagadoYConsumido nuevo.monto.moneda nuevo.pagadoYConsumido
+        , pagadoYConsumido = cambiosDePagadoYConsumido (isJust cambioDeMoneda) viejo.pagadoYConsumido nuevo.pagadoYConsumido
         , participantes = sort $ ordNub $ fmap (.participante) (viejo.pagadoYConsumido <> nuevo.pagadoYConsumido)
         }
     hayCambios =
@@ -516,8 +495,13 @@ edicionDePago anterior pagoNuevo =
         , not (null edicion.pagadoYConsumido)
         ]
 
-cambiosDePagadoYConsumido :: Moneda -> [PagadoYConsumidoDeParticipante] -> Moneda -> [PagadoYConsumidoDeParticipante] -> [CambioDePagadoYConsumido]
-cambiosDePagadoYConsumido monedaVieja viejo monedaNueva nuevo =
+cambioDeMonto :: Bool -> Monto -> Monto -> Maybe (Cambio Monto)
+cambioDeMonto cambioLaMoneda antes despues
+  | cambioLaMoneda = Just Cambio{antes, despues}
+  | otherwise = cambio antes despues
+
+cambiosDePagadoYConsumido :: Bool -> [PagadoYConsumidoDeParticipante] -> [PagadoYConsumidoDeParticipante] -> [CambioDePagadoYConsumido]
+cambiosDePagadoYConsumido cambioLaMoneda viejo nuevo =
   mapMaybe cambioDePagadoYConsumido (Map.keys (Map.union porParticipanteViejo porParticipanteNuevo))
   where
     porParticipante = Map.fromList . fmap (\p -> (p.participante, p))
@@ -526,19 +510,19 @@ cambiosDePagadoYConsumido monedaVieja viejo monedaNueva nuevo =
 
     cambioDePagadoYConsumido :: ULID -> Maybe CambioDePagadoYConsumido
     cambioDePagadoYConsumido participante =
-      let nada moneda = PagadoYConsumidoDeParticipante{participante, pagado = Dinero{moneda, unidades = 0}, consumido = Dinero{moneda, unidades = 0}}
-          antes = Map.findWithDefault (nada monedaVieja) participante porParticipanteViejo
-          despues = Map.findWithDefault (nada monedaNueva) participante porParticipanteNuevo
-          pagado = cambioDeDinero antes.pagado despues.pagado
-          consumido = cambioDeDinero antes.consumido despues.consumido
+      let nada = PagadoYConsumidoDeParticipante{participante, pagado = 0, consumido = 0}
+          antes = Map.findWithDefault nada participante porParticipanteViejo
+          despues = Map.findWithDefault nada participante porParticipanteNuevo
+          pagado = cambioSiNoEsCero antes.pagado despues.pagado
+          consumido = cambioSiNoEsCero antes.consumido despues.consumido
       in if isNothing pagado && isNothing consumido
            then Nothing
            else Just CambioDePagadoYConsumido{participante, pagado, consumido}
 
-    cambioDeDinero :: Dinero -> Dinero -> Maybe (Cambio Dinero)
-    cambioDeDinero antes despues
-      | antes.unidades == 0 && despues.unidades == 0 = Nothing
-      | otherwise = cambio antes despues
+    cambioSiNoEsCero :: Monto -> Monto -> Maybe (Cambio Monto)
+    cambioSiNoEsCero antes despues
+      | antes == 0 && despues == 0 = Nothing
+      | otherwise = cambioDeMonto cambioLaMoneda antes despues
 
 -- | 'Nothing' si no cambió nada. Saldarla o desaldarla no es una edición: tiene
 -- sus propios eventos.
@@ -548,12 +532,14 @@ edicionDeTransferencia vieja nueva =
   where
     datosViejos = datosDeTransferencia vieja
     datosNuevos = datosDeTransferencia nueva
+    cambioDeMoneda = cambio datosViejos.moneda datosNuevos.moneda
     edicion =
       EdicionDeTransferencia
         { transferencia = datosNuevos
         , from = cambio datosViejos.from datosNuevos.from
         , to = cambio datosViejos.to datosNuevos.to
-        , monto = cambio datosViejos.monto datosNuevos.monto
+        , monto = cambioDeMonto (isJust cambioDeMoneda) datosViejos.monto datosNuevos.monto
+        , moneda = cambioDeMoneda
         }
     hayCambios =
       or
@@ -579,7 +565,7 @@ edicionDeRepartija nuevoItemId pago pagadoYConsumido antes despues accion =
         QuitarUnidades itemId n -> UnidadesQuitadas (deAntes itemId) n
         SepararUnidades itemId n _ -> UnidadesSeparadas (deAntes itemId) n (deDespues nuevoItemId)
         RepartirProporcionalmente itemId -> RepartidoProporcionalmente (deAntes itemId)
-        AgregarItem _ monto cantidad -> ItemAgregado (deDespues nuevoItemId) (dinero pago.moneda monto) cantidad
+        AgregarItem _ monto cantidad -> ItemAgregado (deDespues nuevoItemId) (enMoneda pago.moneda monto) cantidad
         UnirItems itemId otroId _ ->
           ItemsUnidos (deAntes itemId) (deAntes otroId) (deDespues itemId).nombre
     , pagadoYConsumido
@@ -595,9 +581,6 @@ edicionDeRepartija nuevoItemId pago pagadoYConsumido antes despues accion =
         & maybe (RefItem{id = itemId, nombre = "?"}) refItem
 
 Elm.deriveBoth Elm.defaultOptions ''Cambio
-Elm.deriveBoth Elm.defaultOptions ''UnidadesMinimas
-Elm.deriveBoth Elm.defaultOptions ''Dinero
-Elm.deriveBoth Elm.defaultOptions ''ParteDeEvento
 Elm.deriveBoth Elm.defaultOptions ''TasaDeEvento
 Elm.deriveBoth Elm.defaultOptions ''RefParticipante
 Elm.deriveBoth Elm.defaultOptions ''RefPago
@@ -623,6 +606,6 @@ Elm.deriveBoth Elm.defaultOptions ''EdicionDeTransferencia
 Elm.deriveBoth Elm.defaultOptions ''TipoEvento
 Elm.deriveBoth Elm.defaultOptions ''EventoIlegible
 Elm.deriveBoth Elm.defaultOptions ''LecturaDeEvento
-Elm.deriveBoth Elm.defaultOptions ''EventoGuardado
+Elm.deriveBoth Elm.defaultOptions ''Evento
 Elm.deriveBoth Elm.defaultOptions ''PaginaDeEventos
 Elm.deriveBoth Elm.defaultOptions ''Novedades

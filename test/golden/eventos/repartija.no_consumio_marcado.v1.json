@@ -2,17 +2,21 @@
   {
     "pago": {
       "id": "01MAGD7RREHX4QE4HTK68D4VS1",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
-    "pagadoYConsumido": [],
-    "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+    "participante": "01MAGD7R9QSQ8BBDG64PED4KH7",
+    "pagadoYConsumido": [
+    ]
   },
   {
     "pago": {
       "id": "01MAGD7RREHX4QE4HTK68D4VS1",
+      "moneda": "ARS",
       "nombre": "Cena en el centro"
     },
-    "pagadoYConsumido": [],
-    "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+    "participante": "01MAGD7R9QSQ8BBDG64PED4KH7",
+    "pagadoYConsumido": [
+    ]
   }
 ]

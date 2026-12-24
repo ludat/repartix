@@ -2,7 +2,6 @@ module Models.Monto exposing
     ( abs
     , add
     , asDeltaHtml
-    , desdeUnidadesMinimas
     , diffText
     , porUnidad
     , sub
@@ -253,8 +252,3 @@ groupThousands s =
 
     else
         firstGroup ++ "." ++ groupThousands rest
-
-
-desdeUnidadesMinimas : Moneda -> Int -> Monto
-desdeUnidadesMinimas moneda unidades =
-    { lugaresDespuesDeLaComa = escalaDe moneda, valor = unidades }

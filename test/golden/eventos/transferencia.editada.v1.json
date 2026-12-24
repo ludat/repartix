@@ -3,23 +3,16 @@
     "to": null,
     "from": null,
     "monto": {
-      "antes": {
-        "moneda": "ARS",
-        "unidades": 5000000
-      },
-      "despues": {
-        "moneda": "ARS",
-        "unidades": 6000000
-      }
+      "antes": 5000000,
+      "despues": 6000000
     },
+    "moneda": null,
     "transferencia": {
       "id": "01MAGD7SBEV8SJ0XBKBF51EFE0",
       "to": "01MAGD7R7BQSC7120238VVE19N",
       "from": "01MAGD7R8RE2CATVEW0EWSTVXH",
-      "monto": {
-        "moneda": "ARS",
-        "unidades": 6000000
-      }
+      "monto": 6000000,
+      "moneda": "ARS"
     }
   }
 ]

@@ -119,7 +119,7 @@ import Preludat
 import Repartix qualified as M
 import Repartix.Evento qualified as E
 import Repartix.FechaActual (MonadFechaActual (..))
-import Repartix.Persistence.FormatoDeEvento (entidadDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
+import Repartix.Persistence.EventoGuardado (entidadDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Migration_2026_05_26_FixDates qualified as FixDates
 import Repartix.Persistence.Pg
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado (..))
@@ -1111,7 +1111,8 @@ datosDeFilaDePago fila pagadoYConsumido =
   E.DatosDePago
     { E.id = fila.pagoId
     , E.nombre = fila.pagoNombre
-    , E.monto = dineroDeFila fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
+    , E.monto = desdeUnidadesMinimas fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
+    , E.moneda = fila.pagoMoneda
     , E.fecha = fila.fecha
     , E.pagadoYConsumido = pagadoYConsumidoDeFilas pagadoYConsumido
     }
@@ -1123,8 +1124,8 @@ pagadoYConsumidoDeFilas filas =
       ( \r ->
           E.PagadoYConsumidoDeParticipante
             { E.participante = ulidDeParticipante r.participante
-            , E.pagado = dineroDeFila r.moneda r.pagado_en_unidades_minimas
-            , E.consumido = dineroDeFila r.moneda r.consumido_en_unidades_minimas
+            , E.pagado = desdeUnidadesMinimas r.moneda r.pagado_en_unidades_minimas
+            , E.consumido = desdeUnidadesMinimas r.moneda r.consumido_en_unidades_minimas
             }
       )
     & sortOn (.participante)
@@ -1171,20 +1172,9 @@ recomputePagos = go 1 0 nullUlid
 
 data DistribucionAnterior = DistribucionAnterior Text [DistribucionPartesItem]
 
-dineroDeFila :: M.Moneda -> UnidadesMinimas -> E.Dinero
-dineroDeFila moneda unidades = E.Dinero{E.moneda = moneda, E.unidades = E.UnidadesMinimas (fromIntegral unidades)}
-
-parteDeEventoDesdeFila :: M.Moneda -> DistribucionPartesItem -> E.ParteDeEvento
-parteDeEventoDesdeFila moneda item =
-  E.ParteDeEvento
-    { E.participante = case item.participante of ParticipanteId ulid -> ulid
-    , E.montoFijo = dineroDeFila moneda <$> item.monto_en_unidades_minimas
-    , E.cuota = fromIntegral <$> item.cuota
-    }
-
 distribucionAnteriorDeEvento :: M.Moneda -> DistribucionAnterior -> Maybe E.DistribucionDeEvento
 distribucionAnteriorDeEvento moneda (DistribucionAnterior tipo partes) = case tipo of
-  "DistribucionPartes" -> Just $ E.distribucionPorPartes (fmap (parteDeEventoDesdeFila moneda) partes)
+  "DistribucionPartes" -> Just $ E.distribucionPorPartes (fmap (parteDesdeFila moneda) partes)
   "Repartija" -> Just E.DistribucionPorRepartija
   _ -> Nothing
 
@@ -1706,7 +1696,7 @@ recalcularPagadoYConsumido grupoId pago = do
       (\p -> p.resumen <-. val_ (ResumenGuardado.resumen2Guardado resumen))
       (\p -> p.pagoId ==. val_ pago.pagoId)
   (viejas, nuevas) <- escribirPagadoYConsumido grupoId pago resumen
-  pure $ E.cambiosDePagadoYConsumido pago.moneda (pagadoYConsumidoDeFilas viejas) pago.moneda (pagadoYConsumidoDeFilas nuevas)
+  pure $ E.cambiosDePagadoYConsumido False (pagadoYConsumidoDeFilas viejas) (pagadoYConsumidoDeFilas nuevas)
 
 -- | Query fragment: the pago that owns a given repartija row, following
 -- distribución → pago (one repartija belongs to one distribución, which is
@@ -2245,7 +2235,7 @@ existeGrupo grupoId =
           $ all_ db.grupos
       )
 
-eventoDesdeFila :: EventoGrupo -> Pg E.EventoGuardado
+eventoDesdeFila :: EventoGrupo -> Pg E.Evento
 eventoDesdeFila fila = do
   evento <- case fila.payload of
     PgJSONB payload -> case leerEvento fila.tipo payload of
@@ -2259,7 +2249,7 @@ eventoDesdeFila fila = do
           ]
         pure (E.Ilegible E.EventoIlegible{E.tipo = fila.tipo, E.contenido = decodeUtf8 (LBS.toStrict (Aeson.encode payload))})
   pure
-    E.EventoGuardado
+    E.Evento
       { E.id = fila.id
       , E.actor =
           E.Actor
