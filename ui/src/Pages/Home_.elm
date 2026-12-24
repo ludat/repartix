@@ -1,5 +1,6 @@
 module Pages.Home_ exposing (CrearGrupoForm, Model, Modo(..), Msg, config, page)
 
+import Components.BadgeDeNovedades as BadgeDeNovedades
 import Components.Bootstrap as Bs
 import Components.Landing as Landing
 import Effect exposing (Effect, pushRoutePath)
@@ -320,7 +321,7 @@ viewMisGruposItem grupo =
         , Path.href <| Path.Grupos_Id_ { id = grupo.id }
         , Telemetry.click "home.open_grupo"
         ]
-        [ text grupo.nombre
+        [ span [] [ text grupo.nombre, BadgeDeNovedades.view 11 grupo.novedades ]
         , div [ class "small text-end" ] (viewEstado grupo)
         ]
 

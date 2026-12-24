@@ -18,6 +18,8 @@ library
       Repartix.Core
       Repartix.Deudas
       Repartix.Email
+      Repartix.Evento
+      Repartix.FechaActual
       Repartix.Moneda
       Repartix.Monto
       Repartix.Netos
@@ -101,7 +103,9 @@ library
 
 library database
   exposed-modules:
+      Database.Beam.Postgres.UpdateReturning
       Repartix.Persistence
+      Repartix.Persistence.EventoGuardado
       Repartix.Persistence.Migration_2026_05_26_FixDates
       Repartix.Persistence.Pg
       Repartix.Persistence.ResumenGuardado
@@ -173,6 +177,7 @@ library database
     , unix
     , unliftio-core
     , unordered-containers
+    , vector
     , wai
     , wai-app-static
     , wai-extra
@@ -591,21 +596,30 @@ test-suite spec
       Repartix.Deudas.TelemetriaSpec
       Repartix.DeudasSpec
       Repartix.EstabilidadSpec
+      Repartix.EventosGuardadosSpec
+      Repartix.EventoSpec
+      Repartix.FechaActualSpec
       Repartix.MonedaSpec
+      Repartix.Persistence.EventosDeOperacionesSpec
+      Repartix.Persistence.EventosSpec
       Repartix.Persistence.GrupoSpec
       Repartix.Persistence.LoginAttemptsSpec
+      Repartix.Persistence.NovedadesSpec
       Repartix.Persistence.PagosSpec
       Repartix.Persistence.SpecHook
       Repartix.Persistence.TasasDeCambioSpec
       Repartix.Persistence.TransferenciasSpec
+      Repartix.Persistence.Ubicar
       Repartix.RepartijaSpec
       Repartix.ResumenGuardadoSpec
       Repartix.TasaDeCambioSpec
       Repartix.Telemetry.QueryTracingSpec
       Repartix.Telemetry.ScribeSpec
       Repartix.TelemetrySpec
+      Repartix.ULIDSpec
       RepartixSpec
       Site.AuthSpec
+      Site.EndpointsSpec
       Site.FrontendSpec
       Site.Handler.InboundEmailSpec
       Site.TelemetrySpec

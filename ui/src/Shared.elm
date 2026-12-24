@@ -340,6 +340,9 @@ update _ msg model =
             , Effect.saveRepartijaIntroDismissed
             )
 
+        Shared.Msg.ActualizarHora ->
+            ( model, Effect.sendCmd (Task.perform Shared.Msg.Tick Time.now) )
+
         Shared.Msg.Tick datetime ->
             ( { model | now = datetime, today = Date.fromPosix model.timezone datetime }
             , Effect.none

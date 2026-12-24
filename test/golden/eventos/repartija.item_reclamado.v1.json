@@ -1,0 +1,138 @@
+[
+  {
+    "item": {
+      "id": "7P96MFXDBC15SBQMD7JPXDH4K6",
+      "nombre": "Copa de Malbec"
+    },
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
+      "nombre": "Cena en el centro"
+    },
+    "cantidad": 2,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHX9RR5G29HF29N5VR7H4W",
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 0,
+          "despues": 6400000
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      }
+    ]
+  },
+  {
+    "item": {
+      "id": "7P96MFXDBC15SBQMD7JPXDH4K6",
+      "nombre": "Copa de Malbec"
+    },
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
+      "nombre": "Cena en el centro"
+    },
+    "cantidad": 2,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87",
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 6400000,
+          "despues": 3200000
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 0,
+          "despues": 3200000
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      }
+    ]
+  },
+  {
+    "item": {
+      "id": "0BDW5E3M8BGAQVDA0ZAFZ48MSG",
+      "nombre": "Pizza grande"
+    },
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
+      "nombre": "Cena en el centro"
+    },
+    "cantidad": null,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXCRV17K4ZDN0GTE1HD81",
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 3200000,
+          "despues": 914286
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 3200000,
+          "despues": 914286
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 0,
+          "despues": 4571428
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ]
+  },
+  {
+    "item": {
+      "id": "6CD5X08RADKXFMABGD34RM6VP7",
+      "nombre": "Empanadas"
+    },
+    "pago": {
+      "id": "01MAGHXW30W7PS5WR3CTV0Z29T",
+      "moneda": "ARS",
+      "nombre": "Cena en el centro"
+    },
+    "cantidad": null,
+    "repartija": "01MAGHXW33Z0PFTSYVM8VZ76MR",
+    "participante": "01MAGHXBRXXGXNHP6PNTVNSM87",
+    "pagadoYConsumido": [
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 914286,
+          "despues": 640000
+        },
+        "participante": "01MAGHX9RR5G29HF29N5VR7H4W"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 914286,
+          "despues": 2560000
+        },
+        "participante": "01MAGHXBRXXGXNHP6PNTVNSM87"
+      },
+      {
+        "pagado": null,
+        "consumido": {
+          "antes": 4571428,
+          "despues": 3200000
+        },
+        "participante": "01MAGHXCRV17K4ZDN0GTE1HD81"
+      }
+    ]
+  }
+]

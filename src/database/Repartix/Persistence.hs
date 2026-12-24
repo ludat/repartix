@@ -12,6 +12,9 @@ module Repartix.Persistence (
   MonadPg (..),
   Pg,
   liftPg,
+  ContextoPg (..),
+  EspiaDeQueries (..),
+  contextoPg,
   conConexionDelPool,
   conTransaccionDeEscritura,
   conTransaccionDeLecturaRapida,
@@ -51,8 +54,7 @@ module Repartix.Persistence (
   fetchUserByEmail,
   createUser,
   updateUser,
-  fetchGrupoIdFromClaim,
-  fetchGrupoIdFromRepartija,
+  fetchParticipantes,
   UbicacionDeRepartija (..),
   fetchUbicacionDeRepartija,
   fetchPago,
@@ -77,32 +79,48 @@ module Repartix.Persistence (
   normalizarTasa,
   recalcularResumenGasto,
   savePago,
+  PagoDeOtroGrupo (..),
   saveRepartija,
   saveRepartijaClaim,
   marcarNoConsumio,
   desmarcarNoConsumio,
   unfreezeGrupo,
   updateGrupo,
-  updatePago,
+  registrarEvento,
+  fetchEventos,
+  existeGrupo,
+  fetchNovedades,
+  marcarEventosVistos,
+  topeDeNovedades,
+  topeDeNovedadesDelDashboard,
+  fetchUbicacionDeClaim,
 ) where
 
 import Conferer qualified
+import Data.Aeson qualified as Aeson
+import Data.ByteString.Lazy qualified as LBS
 import Data.List.NonEmpty qualified as NE
 import Data.Map.Strict qualified as Map
 import Data.Pool qualified as Pool
 import Data.String (String)
 import Data.Text qualified as Text
-import Data.Time (NominalDiffTime, UTCTime, addUTCTime, getCurrentTime)
+import Data.Time (NominalDiffTime, UTCTime, addUTCTime)
+import Data.Vector qualified as V
 import Database.Beam as Beam
 import Database.Beam.Backend.SQL (BeamSqlBackendCanSerialize)
 import Database.Beam.Postgres hiding (Pg)
 import Database.Beam.Postgres.Full hiding (insert)
+import Database.Beam.Query.Internal (QNested, rewriteThread)
 import Database.PostgreSQL.Simple (Only (..), SqlError, execute, query)
 import Katip (KatipContext)
 import OpenTelemetry.Trace.Core qualified as Otel
 
+import Database.Beam.Postgres.UpdateReturning (updateReturningOldAndNew)
 import Preludat
 import Repartix qualified as M
+import Repartix.Evento qualified as E
+import Repartix.FechaActual (MonadFechaActual (..))
+import Repartix.Persistence.EventoGuardado (entidadesDeEvento, leerEvento, payloadDeEvento, tipoDeEvento)
 import Repartix.Persistence.Migration_2026_05_26_FixDates qualified as FixDates
 import Repartix.Persistence.Pg
 import Repartix.Persistence.ResumenGuardado (ResumenGuardado (..))
@@ -112,7 +130,7 @@ import Repartix.Persistence.UbicacionDeRepartija (UbicacionDeRepartija (..))
 import Repartix.PgRoll qualified as PgRoll
 import Repartix.PorParticipante qualified as PorParticipante
 import Repartix.Telemetry qualified as Telemetry
-import Repartix.ULID (ULID, nullUlid)
+import Repartix.ULID (MonadGenerarULID (..), ULID, nullUlid)
 import Repartix.ULID qualified as ULID
 
 openConnection :: Conferer.Config -> IO Connection
@@ -170,46 +188,49 @@ newtype MissingPGRollSchema = MissingPGRollSchema
   deriving stock (Show)
   deriving anyclass (Exception)
 
+data PagoDeOtroGrupo = PagoDeOtroGrupo
+  deriving stock (Show, Eq)
+  deriving anyclass (Exception)
+
 createGrupo :: Text -> Text -> Pg M.Grupo
-createGrupo nombre participanteNombre =
-  createGrupoWith
-    nombre
-    [M.Participante{M.id = nullUlid, M.nombre = participanteNombre, M.user = Nothing, M.datosDeCobro = Nothing}]
+createGrupo nombre nombreDelCreador =
+  createGrupoWith nombre nombreDelCreador Nothing
 
 createGrupoForUser :: Text -> M.User -> Pg M.Grupo
-createGrupoForUser nombre user =
-  createGrupoWith
-    nombre
-    [M.Participante{M.id = nullUlid, M.nombre = user.nombre, M.user = Just user, M.datosDeCobro = Nothing}]
+createGrupoForUser nombre cuentaDelCreador =
+  createGrupoWith nombre cuentaDelCreador.nombre (Just cuentaDelCreador)
 
-createGrupoWith :: Text -> [M.Participante] -> Pg M.Grupo
-createGrupoWith nombre participantes = do
-  newId <- liftIO ULID.getULID
+createGrupoWith :: Text -> Text -> Maybe M.User -> Pg M.Grupo
+createGrupoWith nombre nombreDelCreador cuentaDelCreador = do
+  newGrupoId <- generarULID
   runInsert
     $ insert db.grupos
     $ insertValues
-      [ Grupo newId nombre (M.ARS) Nothing
+      [ Grupo newGrupoId nombre M.ARS Nothing
       ]
-  savedParticipantes <- forM participantes $ \participante -> do
-    participanteId <- liftIO ULID.getULID
-    pure
-      M.Participante
-        { M.id = participanteId
-        , M.nombre = participante.nombre
-        , M.user = participante.user
-        , M.datosDeCobro = participante.datosDeCobro
-        }
-  unless (null savedParticipantes)
-    $ runInsert
+  creadorId <- generarULID
+  let creador =
+        M.Participante
+          { M.id = creadorId
+          , M.nombre = nombreDelCreador
+          , M.user = cuentaDelCreador
+          , M.datosDeCobro = Nothing
+          }
+  runInsert
     $ insert db.participantes
-    $ insertValues
-    $ savedParticipantes
-    & fmap (\p -> Participante p.id (GrupoId newId) p.nombre (UserId (fmap (.id) p.user)) p.datosDeCobro)
+    $ insertValues [Participante creadorId (GrupoId newGrupoId) nombreDelCreador (UserId (fmap (.id) cuentaDelCreador)) Nothing]
+  registrarEvento newGrupoId E.Actor{E.userId = fmap (.id) cuentaDelCreador, E.participante = Just creadorId}
+    $ E.GrupoCreado
+      E.DatosDeGrupo
+        { E.nombre = nombre
+        , E.monedaPorDefecto = M.ARS
+        , E.participantes = [E.altaDeParticipante creador]
+        }
   pure
     $ M.Grupo
-      { M.id = newId
+      { M.id = newGrupoId
       , M.nombre = nombre
-      , M.participantes = savedParticipantes
+      , M.participantes = [creador]
       , M.monedaPorDefecto = M.ARS
       , M.congeladoAt = Nothing
       , M.tasasDeCambio = mempty
@@ -246,8 +267,8 @@ fetchUserByEmail email = do
 createUser :: M.Email -> Text -> Pg M.User
 createUser email rawNombre = do
   let nombre = Text.strip rawNombre
-  newId <- liftIO ULID.getULID
-  now <- liftIO getCurrentTime
+  newId <- generarULID
+  now <- conseguirFechaActual
   runInsert
     $ insert db.users
     $ insertValues
@@ -275,7 +296,7 @@ attemptWindow = 15 * 60
 
 countRecentAttempts :: M.Email -> Pg Int
 countRecentAttempts email = do
-  now <- liftIO getCurrentTime
+  now <- conseguirFechaActual
   let cutoff = now & addUTCTime (negate attemptWindow)
   mCount <-
     runSelectReturningOne
@@ -289,8 +310,8 @@ countRecentAttempts email = do
 
 recordAttempt :: M.Email -> LoginEvent -> Pg ()
 recordAttempt email event = do
-  newId <- liftIO ULID.getULID
-  now <- liftIO getCurrentTime
+  newId <- generarULID
+  now <- conseguirFechaActual
   runInsert
     $ insert db.login_attempts
     $ insertValues
@@ -310,7 +331,7 @@ clearAttempts email = do
 
 deleteOldLoginAttempts :: Pg ()
 deleteOldLoginAttempts = do
-  now <- liftIO getCurrentTime
+  now <- conseguirFechaActual
   let cutoff = now & addUTCTime (negate attemptWindow)
   runDelete
     $ delete
@@ -381,6 +402,7 @@ fetchGruposForUser userId = do
   netos <- netosDeGrupos abiertos
   tasas <- fetchTasasDeCambioDeGrupos abiertos
   conteos <- contarGastosDeGrupos abiertos
+  novedades <- novedadesDeUsuario userId
 
   pure
     $ filas
@@ -394,6 +416,7 @@ fetchGruposForUser userId = do
               { M.id = grupoId
               , M.nombre = nombre
               , M.monedaPorDefecto = monedaPorDefecto
+              , M.novedades = delGrupo grupoId 0 novedades
               , -- Lo mismo que muestra la página del grupo arriba de todo,
                 -- recortado a un participante: abierto, su neto; congelado, lo
                 -- que le falta transferir.
@@ -522,9 +545,9 @@ agruparPorGrupo filas =
 
 -- | Lo de un grupo dentro de lo que trajo una lectura de varios.
 delGrupo :: ULID -> a -> Map ULID a -> a
-delGrupo grupoId porDefecto porGrupo = Map.findWithDefault porDefecto grupoId porGrupo
+delGrupo grupoId porDefecto = Map.findWithDefault porDefecto grupoId
 
-escribirPagadoYConsumido :: ULID -> M.Pago -> M.ResumenGasto -> Pg ()
+escribirPagadoYConsumido :: ULID -> M.Pago -> M.ResumenGasto -> Pg ([PagadoYConsumidoEnGasto], [PagadoYConsumidoEnGasto])
 escribirPagadoYConsumido grupoId pago resumen = do
   let pagado = M.comoPorParticipante resumen.pagado
       consumido = M.comoPorParticipante resumen.consumido
@@ -548,21 +571,17 @@ escribirPagadoYConsumido grupoId pago resumen = do
                   }
             )
 
-  runDelete
-    $ delete
-      db.pagado_y_consumido_en_gasto
-      ( \pn ->
-          pn.gasto
-            ==. val_ (PagoId pago.pagoId)
-            &&. not_ (pn.participante `in_` fmap (val_ . (.participante)) filas)
-      )
+  viejas <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.pagado_y_consumido_en_gasto
+        (\pn -> pn.gasto ==. val_ (PagoId pago.pagoId))
+        identity
   unless (null filas)
     $ runInsert
-    $ insertOnConflict
-      db.pagado_y_consumido_en_gasto
-      (insertValues filas)
-      (conflictingFields primaryKey)
-      onConflictUpdateAll
+    $ insert db.pagado_y_consumido_en_gasto
+    $ insertValues filas
+  pure (viejas, filas)
 
 aUnidadesMinimas :: M.Moneda -> M.Monto -> UnidadesMinimas
 aUnidadesMinimas moneda monto
@@ -619,17 +638,16 @@ fetchDistribucionPartesItems moneda distribucionPartesId = do
     item <- all_ db.distribuciones_partes_items
     guard_ (item.distribucion ==. DistribucionPartesId (val_ distribucionPartesId))
     pure item
-  pure
-    $ items
-    & fmap
-      ( \item ->
-          let participante = M.ParticipanteId $ case item.participante of ParticipanteId ulid -> ulid
-          in case (desdeUnidadesMinimasMaybe moneda item.monto_en_unidades_minimas, item.cuota) of
-               (Just monto, Just cuota) -> M.PonderadoYMontoFijo monto (fromIntegral cuota) participante
-               (Just monto, Nothing) -> M.MontoFijo monto participante
-               (Nothing, Just cuota) -> M.Ponderado (fromIntegral cuota) participante
-               (Nothing, Nothing) -> panic $ "DistribucionPartesItem sin monto ni cuota: " <> show item.id
-      )
+  pure $ fmap (parteDesdeFila moneda) items
+
+parteDesdeFila :: M.Moneda -> DistribucionPartesItem -> M.Parte
+parteDesdeFila moneda item =
+  let participante = M.ParticipanteId $ case item.participante of ParticipanteId ulid -> ulid
+  in case (desdeUnidadesMinimasMaybe moneda item.monto_en_unidades_minimas, item.cuota) of
+       (Just monto, Just cuota) -> M.PonderadoYMontoFijo monto (fromIntegral cuota) participante
+       (Just monto, Nothing) -> M.MontoFijo monto participante
+       (Nothing, Just cuota) -> M.Ponderado (fromIntegral cuota) participante
+       (Nothing, Nothing) -> panic $ "DistribucionPartesItem sin monto ni cuota: " <> show item.id
 
 fetchDistribucion :: M.Moneda -> ULID -> Pg (Maybe M.Distribucion)
 fetchDistribucion moneda distribucionId = do
@@ -840,11 +858,7 @@ fetchParticipanteById participanteId = do
     pure p
   case row of
     Nothing -> fail $ "participante vanished: " <> show participanteId
-    Just p -> do
-      mOwner <- case p.user of
-        UserId (Just uid) -> fetchUserById uid
-        UserId Nothing -> pure Nothing
-      pure $ toModelParticipante p mOwner
+    Just p -> toModelParticipante p <$> fetchCuentaDe p
 
 -- | 'M.NameAlreadyTaken' si la escritura choca con otro participante del grupo
 -- que ya se llama así (los nombres son únicos por grupo). No se chequea antes de
@@ -852,10 +866,10 @@ fetchParticipanteById participanteId = do
 nombreRepetidoError :: SqlError -> Maybe M.ParticipanteError
 nombreRepetidoError = uniqueViolation "unique_participantes_in_grupo" M.NameAlreadyTaken
 
-addParticipante :: ULID -> Text -> Pg (Either M.ParticipanteError M.Participante)
-addParticipante grupoId nombreIngresado = runExceptT $ do
+addParticipante :: E.Actor -> ULID -> Text -> Pg (Either M.ParticipanteError M.Participante)
+addParticipante actor grupoId nombreIngresado = runExceptT $ do
   name <- ExceptT $ pure $ M.validarNombre nombreIngresado
-  newId <- liftIO ULID.getULID
+  newId <- generarULID
   ExceptT
     $ tryJustPg nombreRepetidoError
     $ runInsert
@@ -863,13 +877,15 @@ addParticipante grupoId nombreIngresado = runExceptT $ do
     $ insertValues
       [ Participante newId (GrupoId grupoId) name (UserId Nothing) Nothing
       ]
-  pure
-    $ M.Participante
-      { M.id = newId
-      , M.nombre = name
-      , M.user = Nothing
-      , M.datosDeCobro = Nothing
-      }
+  let participante =
+        M.Participante
+          { M.id = newId
+          , M.nombre = name
+          , M.user = Nothing
+          , M.datosDeCobro = Nothing
+          }
+  lift $ registrarEvento grupoId actor (E.ParticipanteAgregado (E.altaDeParticipante participante))
+  pure participante
 
 -- | Add a new participante already claimed by a user: the "I'm new here" of
 -- someone who joins a grupo and isn't any of its participantes yet. Same
@@ -885,7 +901,7 @@ addParticipanteForUser grupoId nombreIngresado userId = runExceptT $ do
     pure p.id
   when (isJust existingClaim) $ throwError M.AlreadyOwnAnotherParticipante
 
-  newId <- liftIO ULID.getULID
+  newId <- generarULID
   withExceptT M.ParticipanteError
     $ ExceptT
     $ tryJustPg nombreRepetidoError
@@ -894,30 +910,34 @@ addParticipanteForUser grupoId nombreIngresado userId = runExceptT $ do
     $ insertValues
       [ Participante newId (GrupoId grupoId) name (UserId (Just userId)) Nothing
       ]
-  lift $ fetchParticipanteById newId
+  participante <- lift $ fetchParticipanteById newId
+  lift $ registrarEvento grupoId (E.actorReclamado userId participante) (E.ParticipanteAgregado (E.altaDeParticipante participante))
+  pure participante
 
 -- | Cambiarle el nombre y los datos de cobro a un participante.
 editarParticipante ::
-  ULID -> ULID -> Text -> Maybe Text -> Pg (Either M.ParticipanteError M.Participante)
-editarParticipante grupoId participanteId nombreIngresado datosDeCobro = runExceptT $ do
+  E.Actor -> ULID -> ULID -> Text -> Maybe Text -> Pg (Either M.ParticipanteError M.Participante)
+editarParticipante actor grupoId participanteId nombreIngresado datosDeCobro = runExceptT $ do
   nombre <- ExceptT $ pure $ M.validarNombre nombreIngresado
-  _ <-
-    ( runSelectReturningOne $ select $ do
-        p <- all_ db.participantes
-        guard_ (p.id ==. val_ participanteId)
-        guard_ (p.grupo ==. GrupoId (val_ grupoId))
-        pure p.id
-    )
-      `orElseMay` throwError M.ParticipanteNotFound
+  filas <-
+    ExceptT
+      $ tryJustPg nombreRepetidoError
+      $ updateReturningOldAndNew
+        db.participantes
+        (\p -> mconcat [p.nombre <-. val_ nombre, p.datos_de_cobro <-. val_ datosDeCobro])
+        (\p -> p.id ==. val_ participanteId &&. p.grupo ==. GrupoId (val_ grupoId))
+  (viejo, filaNueva) <- pure (headMay filas) `orElseMay` throwError M.ParticipanteNotFound
+  nuevo <- lift $ toModelParticipante filaNueva <$> fetchCuentaDe filaNueva
+  lift
+    $ forM_ (E.edicionDeParticipante (toModelParticipante viejo Nothing) nuevo)
+    $ registrarEvento grupoId actor
+    . E.ParticipanteEditado
+  pure nuevo
 
-  ExceptT
-    $ tryJustPg nombreRepetidoError
-    $ runUpdate
-    $ update
-      db.participantes
-      (\p -> mconcat [p.nombre <-. val_ nombre, p.datos_de_cobro <-. val_ datosDeCobro])
-      (\p -> p.id ==. val_ participanteId)
-  lift $ fetchParticipanteById participanteId
+fetchCuentaDe :: Participante -> Pg (Maybe M.User)
+fetchCuentaDe participante = case participante.user of
+  UserId (Just userId) -> fetchUserById userId
+  UserId Nothing -> pure Nothing
 
 -- | Claim a participante as belonging to a user. A user owns at most one
 -- participante per grupo, enforced as a hard rule: the claim is refused if the
@@ -928,12 +948,13 @@ editarParticipante grupoId participanteId nombreIngresado datosDeCobro = runExce
 claimParticipante :: ULID -> ULID -> ULID -> Pg (Either M.ParticipanteClaimError M.Participante)
 claimParticipante grupoId participanteId userId = runExceptT $ do
   p <-
-    ( runSelectReturningOne $ select $ do
-        p <- all_ db.participantes
-        guard_ (p.id ==. val_ participanteId)
-        guard_ (p.grupo ==. GrupoId (val_ grupoId))
-        pure p
-    )
+    runSelectReturningOne
+      ( select $ do
+          p <- all_ db.participantes
+          guard_ (p.id ==. val_ participanteId)
+          guard_ (p.grupo ==. GrupoId (val_ grupoId))
+          pure p
+      )
       `orElseMay` throwError (M.ParticipanteError M.ParticipanteNotFound)
   case p.user of
     UserId (Just ownerId)
@@ -955,33 +976,50 @@ claimParticipante grupoId participanteId userId = runExceptT $ do
               db.participantes
               (\row -> row.user <-. UserId (val_ (Just userId)))
               (\row -> row.id ==. val_ participanteId)
-          lift $ fetchParticipanteById participanteId
+          participante <- lift $ fetchParticipanteById participanteId
+          lift
+            $ registrarEvento grupoId (E.actorReclamado userId participante)
+            $ E.ParticipanteReclamado (E.reclamoDeParticipante userId participante)
+          pure participante
 
 unclaimParticipante :: ULID -> ULID -> ULID -> Pg M.Participante
 unclaimParticipante grupoId participanteId userId = do
-  runUpdate
-    $ update
-      db.participantes
-      (\row -> row.user <-. UserId (val_ Nothing))
-      ( \row ->
-          row.id
-            ==. val_ participanteId
-            &&. row.grupo
-            ==. GrupoId (val_ grupoId)
-            &&. row.user
-            ==. UserId (val_ (Just userId))
-      )
-  fetchParticipanteById participanteId
+  liberados <-
+    runPgUpdateReturningList
+      $ updateReturning
+        db.participantes
+        (\row -> row.user <-. UserId (val_ Nothing))
+        ( \row ->
+            row.id
+              ==. val_ participanteId
+              &&. row.grupo
+              ==. GrupoId (val_ grupoId)
+              &&. row.user
+              ==. UserId (val_ (Just userId))
+        )
+        (.id)
+  participante <- fetchParticipanteById participanteId
+  unless (null liberados)
+    $ registrarEvento grupoId (E.actorReclamado userId participante)
+    $ E.ParticipanteLiberado (E.reclamoDeParticipante userId participante)
+  pure participante
 
 -- | 'M.ParticipanteInUse' si algo todavía lo referencia (un gasto, por ejemplo):
 -- lo rechaza la foreign key, no se chequea tabla por tabla.
-deleteShallowParticipante :: ULID -> ULID -> Pg (Either M.ParticipanteError ())
-deleteShallowParticipante grupoId participanteId = do
-  tryJustPg (foreignKeyViolation "participantes" (fmap M.ParticipanteInUse . usoDeParticipante))
-    $ runDelete
-    $ delete
-      db.participantes
-      (\p -> p.id ==. val_ participanteId &&. p.grupo ==. GrupoId (val_ grupoId))
+deleteShallowParticipante :: E.Actor -> ULID -> ULID -> Pg (Either M.ParticipanteError ())
+deleteShallowParticipante actor grupoId participanteId = runExceptT $ do
+  borrados <-
+    ExceptT
+      $ tryJustPg (foreignKeyViolation "participantes" (fmap M.ParticipanteInUse . usoDeParticipante))
+      $ runPgDeleteReturningList
+      $ deleteReturning
+        db.participantes
+        (\p -> p.id ==. val_ participanteId &&. p.grupo ==. GrupoId (val_ grupoId))
+        (\p -> (p.id, p.nombre))
+  lift
+    $ forM_ borrados
+    $ \(borradoId, nombre) ->
+      registrarEvento grupoId actor (E.ParticipanteBorrado E.RefParticipante{E.id = borradoId, E.nombre = nombre})
 
 -- | Qué es lo que referencia a un participante, según la foreign key que frenó
 -- el borrado. Tiene que estar cada una de las que apuntan a @participantes@:
@@ -1004,29 +1042,31 @@ usoDeParticipante = \case
 participanteId2Persistent :: M.ParticipanteId -> ParticipanteId
 participanteId2Persistent (M.ParticipanteId p) = ParticipanteId p
 
-savePago :: ULID -> M.Pago -> Pg M.Pago
-savePago grupoId pagoWithoutId = do
+savePago :: E.Actor -> ULID -> M.Pago -> Pg M.Pago
+savePago actor grupoId pagoWithoutId = do
   pagoId <-
     if pagoWithoutId.pagoId == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure pagoWithoutId.pagoId
   let pago = pagoWithoutId{M.pagoId = pagoId} :: M.Pago
 
-  distribucionesViejas <- runSelectReturningOne $ select $ do
+  filaVieja <- runSelectReturningOne $ select $ do
     p <- all_ db.pagos
     guard_ (p.pagoId ==. val_ pagoId)
-    pure (p.distribucion_pagadores, p.distribucion_deudores)
+    pure p
 
-  distribucionPagadores <- saveDistribucion pago.moneda pago.pagadores
-  distribucionDeudores <- saveDistribucion pago.moneda pago.deudores
+  forM_ filaVieja $ \fila ->
+    when (fila.pagoGrupo /= GrupoId grupoId) $ liftIO $ throwIO PagoDeOtroGrupo
 
-  let pagoNuevo =
+  (distribucionPagadores, pagadoresEnLaBase) <- saveDistribucion pago.moneda pago.pagadores
+  (distribucionDeudores, deudoresEnLaBase) <- saveDistribucion pago.moneda pago.deudores
+
+  let guardado =
         pago
           { M.pagadores = distribucionPagadores
           , M.deudores = distribucionDeudores
           }
-
-  let resumen = M.getResumenGasto pagoNuevo
+      resumen = M.getResumenGasto guardado
 
   runInsert
     $ insertOnConflict
@@ -1048,12 +1088,51 @@ savePago grupoId pagoWithoutId = do
       (conflictingFields (\p -> p.pagoId))
       onConflictUpdateAll
 
-  forM_ distribucionesViejas $ \(DistribucionId viejaPagadores, DistribucionId viejaDeudores) -> do
-    when (viejaPagadores /= distribucionPagadores.id) $ deleteDistribucion viejaPagadores
-    when (viejaDeudores /= distribucionDeudores.id) $ deleteDistribucion viejaDeudores
+  anteriores <- for filaVieja $ \vieja -> do
+    let enLaBase (DistribucionId viejaId) nuevaId guardadaAntes
+          | viejaId == nuevaId = pure guardadaAntes
+          | otherwise = borrarDistribucion viejaId
+        distribucionAnterior = (>>= distribucionAnteriorDeEvento vieja.pagoMoneda)
+    pagadores <- distribucionAnterior <$> enLaBase vieja.distribucion_pagadores distribucionPagadores.id pagadoresEnLaBase
+    deudores <- distribucionAnterior <$> enLaBase vieja.distribucion_deudores distribucionDeudores.id deudoresEnLaBase
+    pure (vieja, pagadores, deudores)
 
-  escribirPagadoYConsumido grupoId pagoNuevo resumen
-  pure pagoNuevo
+  (pagadoYConsumidoViejo, _) <- escribirPagadoYConsumido grupoId guardado resumen
+
+  case anteriores of
+    Nothing -> registrarEvento grupoId actor (E.PagoCreado (E.datosDePago guardado))
+    Just (fila, pagadores, deudores) ->
+      forM_ (E.edicionDePago E.PagoAnterior{E.datos = datosDeFilaDePago fila pagadoYConsumidoViejo, E.pagadores = pagadores, E.deudores = deudores} guardado)
+        $ registrarEvento grupoId actor
+        . E.PagoEditado
+  pure guardado
+
+datosDeFilaDePago :: Pago -> [PagadoYConsumidoEnGasto] -> E.DatosDePago
+datosDeFilaDePago fila pagadoYConsumido =
+  E.DatosDePago
+    { E.id = fila.pagoId
+    , E.nombre = fila.pagoNombre
+    , E.monto = desdeUnidadesMinimas fila.pagoMoneda fila.pagoMontoEnUnidadesMinimas
+    , E.moneda = fila.pagoMoneda
+    , E.fecha = fila.fecha
+    , E.pagadoYConsumido = pagadoYConsumidoDeFilas pagadoYConsumido
+    }
+
+pagadoYConsumidoDeFilas :: [PagadoYConsumidoEnGasto] -> [E.PagadoYConsumidoDeParticipante]
+pagadoYConsumidoDeFilas filas =
+  filas
+    & fmap
+      ( \r ->
+          E.PagadoYConsumidoDeParticipante
+            { E.participante = ulidDeParticipante r.participante
+            , E.pagado = desdeUnidadesMinimas r.moneda r.pagado_en_unidades_minimas
+            , E.consumido = desdeUnidadesMinimas r.moneda r.consumido_en_unidades_minimas
+            }
+      )
+    & sortOn (.participante)
+
+ulidDeParticipante :: ParticipanteId -> ULID
+ulidDeParticipante (ParticipanteId participanteId) = participanteId
 
 recomputePagos :: forall m. (Telemetry.MonadTelemetry m, KatipContext m, MonadPg m) => m ()
 recomputePagos = go 1 0 nullUlid
@@ -1073,9 +1152,7 @@ recomputePagos = go 1 0 nullUlid
           Nothing -> pure Nothing
           Just batchNE -> do
             forM_ batchNE $ \(pagoId, GrupoId grupoId) ->
-              runBeamWrite $ do
-                pago <- fetchPago grupoId pagoId
-                void $ savePago grupoId pago
+              runBeamWrite $ void $ recalcularResumenGasto grupoId pagoId
             pure $ Just (NE.length batchNE, fst $ NE.last batchNE)
         Otel.addAttribute span "app.recompute.pagos" $ maybe 0 fst resultado
         pure resultado
@@ -1094,11 +1171,44 @@ recomputePagos = go 1 0 nullUlid
             ]
           go (succ lote) total' siguienteId
 
-saveDistribucion :: M.Moneda -> M.Distribucion -> Pg M.Distribucion
+data DistribucionAnterior = DistribucionAnterior Text [DistribucionPartesItem]
+
+distribucionAnteriorDeEvento :: M.Moneda -> DistribucionAnterior -> Maybe E.DistribucionDeEvento
+distribucionAnteriorDeEvento moneda (DistribucionAnterior tipo partes) = case tipo of
+  "DistribucionPartes" -> Just $ E.distribucionPorPartes (fmap (parteDesdeFila moneda) partes)
+  "Repartija" -> Just E.DistribucionPorRepartija
+  _ -> Nothing
+
+borrarPartesDe :: ULID -> Pg [DistribucionPartesItem]
+borrarPartesDe distribucionId =
+  runPgDeleteReturningList
+    $ deleteReturning
+      db.distribuciones_partes_items
+      ( \item ->
+          exists_ $ do
+            dp <- all_ db.distribuciones_partes
+            guard_ (dp.distribucion ==. val_ (DistribucionId distribucionId))
+            guard_ (item.distribucion ==. primaryKey dp)
+            pure dp.id
+      )
+      identity
+
+borrarDistribucion :: ULID -> Pg (Maybe DistribucionAnterior)
+borrarDistribucion distribucionId = do
+  partes <- borrarPartesDe distribucionId
+  tipos <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.distribuciones
+        (\d -> d.id ==. val_ distribucionId)
+        (.tipo)
+  pure $ (`DistribucionAnterior` partes) <$> headMay tipos
+
+saveDistribucion :: M.Moneda -> M.Distribucion -> Pg (M.Distribucion, Maybe DistribucionAnterior)
 saveDistribucion moneda distribucionWithoutId = do
   distribucionId <-
     if distribucionWithoutId.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure distribucionWithoutId.id
   let distribucion = distribucionWithoutId{M.id = distribucionId} :: M.Distribucion
 
@@ -1106,6 +1216,9 @@ saveDistribucion moneda distribucionWithoutId = do
     d <- all_ db.distribuciones
     guard_ (d.id ==. val_ distribucionId)
     pure d.tipo
+
+  anterior <- for oldTipo $ \t ->
+    DistribucionAnterior t <$> if t == "DistribucionPartes" then borrarPartesDe distribucionId else pure []
 
   let nuevoTipo = tipoDistribucionToText distribucion.tipo
   case oldTipo of
@@ -1121,14 +1234,14 @@ saveDistribucion moneda distribucionWithoutId = do
       )
       (conflictingFields (\d -> d.id))
       onConflictUpdateAll
-  case distribucionWithoutId.tipo of
+  (\guardada -> (guardada, anterior)) <$> case distribucionWithoutId.tipo of
     M.TipoDistribucionRepartija repartijaWithoutId -> do
       repartija <- saveRepartija moneda distribucion.id repartijaWithoutId
       pure $ distribucion{M.tipo = M.TipoDistribucionRepartija repartija}
     M.TipoDistribucionPartes tipoWithoutId -> do
       tipoId <-
         if tipoWithoutId.id == nullUlid
-          then liftIO ULID.getULID
+          then generarULID
           else pure tipoWithoutId.id
       let tipo = tipoWithoutId{M.id = tipoId} :: M.DistribucionPartes
 
@@ -1147,14 +1260,8 @@ saveDistribucion moneda distribucionWithoutId = do
           (conflictingFields (\dp -> (dp.id, dp.distribucion)))
           onConflictUpdateAll
 
-      -- Las partes no tienen id propio asi que las reemplazamos todas
-      runDelete
-        $ delete
-          db.distribuciones_partes_items
-          (\item -> item.distribucion ==. DistribucionPartesId (val_ tipo.id))
-
       items <- forM tipo.partes $ \parte -> do
-        itemId <- liftIO ULID.getULID
+        itemId <- generarULID
         let mkItem participante monto cuota =
               DistribucionPartesItem
                 itemId
@@ -1180,16 +1287,24 @@ tipoDistribucionToText tipo = case tipo of
   M.TipoDistribucionRepartija _ -> "Repartija"
   M.TipoDistribucionPartes _ -> "DistribucionPartes"
 
-deletePago :: ULID -> Pg ()
-deletePago unId = do
+deletePago :: E.Actor -> ULID -> ULID -> Pg ()
+deletePago actor grupoId unId = do
   maybePago <- runSelectReturningOne $ select $ do
     p <- all_ db.pagos
     guard_ (p.pagoId ==. val_ unId)
+    guard_ (p.pagoGrupo ==. GrupoId (val_ grupoId))
     pure p
 
   case maybePago of
     Nothing -> pure ()
     Just pago -> do
+      pagadoYConsumido <-
+        runPgDeleteReturningList
+          $ deleteReturning
+            db.pagado_y_consumido_en_gasto
+            (\pn -> pn.gasto ==. val_ (PagoId unId))
+            identity
+      registrarEvento grupoId actor $ E.PagoBorrado (datosDeFilaDePago pago pagadoYConsumido)
       let DistribucionId pagadoresId = pago.distribucion_pagadores
       let DistribucionId deudoresId = pago.distribucion_deudores
 
@@ -1237,15 +1352,11 @@ deleteDistribucion distribucionId = do
       db.distribuciones
       (\d -> d.id ==. val_ distribucionId)
 
-updatePago :: ULID -> ULID -> M.Pago -> Pg M.Pago
-updatePago grupoId pagoId pago = do
-  savePago grupoId pago
-
 saveRepartija :: M.Moneda -> ULID -> M.Repartija -> Pg M.Repartija
 saveRepartija moneda distribucionId repartijaSinId = do
   repartijaId <-
     if repartijaSinId.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure repartijaSinId.id
   let repartija = repartijaSinId{M.id = repartijaId} :: M.Repartija
 
@@ -1283,7 +1394,7 @@ saveRepartijaItems moneda repartijaId repartijaItemsWithoutId = do
   repartijaItems <- forM repartijaItemsWithoutId $ \repartijaItem -> do
     itemId <-
       if repartijaItem.id == nullUlid
-        then liftIO ULID.getULID
+        then generarULID
         else pure repartijaItem.id
     pure (repartijaItem{M.id = itemId} :: M.RepartijaItem)
   runDelete
@@ -1386,100 +1497,110 @@ claimsDeItems itemIds = do
 -- Recalcular el resumen del gasto obliga a leer el gasto completo, y ahí adentro
 -- viene la repartija con todos sus claims: devolverla sale gratis y le ahorra al
 -- frontend un GET extra después de cada click.
-saveRepartijaClaim :: ULID -> M.RepartijaClaim -> Pg M.RepartijaForFrontend
-saveRepartijaClaim repartijaId repartijaClaim = do
+saveRepartijaClaim :: E.Actor -> UbicacionDeRepartija -> M.RepartijaClaim -> Pg M.RepartijaForFrontend
+saveRepartijaClaim actor ubicacion repartijaClaim = do
   claimId <-
     if repartijaClaim.id == nullUlid
-      then liftIO ULID.getULID
+      then generarULID
       else pure repartijaClaim.id
   let claim' = repartijaClaim{M.id = claimId} :: M.RepartijaClaim
-  grupoId <-
-    fetchGrupoIdFromRepartija repartijaId
-      `orElseMay` panic "grupoId not found"
-  runInsert
-    $ insertOnConflict
-      db.repartija_claims
-      (insertValues [claimToRow claim'])
-      (conflictingFields (\c -> (c.repartijaclaimParticipante, c.repartijaclaimRepartijaItem)))
-      onConflictUpdateAll
-  -- (onConflictUpdateSet (\fields _oldValues ->
-  --   repartijaClaimCantidad fields <-. val_ (fromIntegral <$> M.repartijaClaimCantidad claim')))
-  borrarNoConsumio repartijaId claim'.participante
-  recalcularRepartija grupoId repartijaId
+  cambiados <-
+    runPgInsertReturningList
+      $ insertReturning
+        db.repartija_claims
+        (insertValues [claimToRow claim'])
+        ( onConflict
+            (conflictingFields (\c -> (c.repartijaclaimParticipante, c.repartijaclaimRepartijaItem)))
+            ( onConflictUpdateSetWhere
+                (\fields excluded -> fields.repartijaclaimCantidad <-. excluded.repartijaclaimCantidad)
+                ( \fields excluded ->
+                    coalesce_ [current_ fields.repartijaclaimCantidad] (val_ (-1))
+                      /=. coalesce_ [excluded.repartijaclaimCantidad] (val_ (-1))
+                )
+            )
+        )
+        (Just identity)
+  _ <- borrarNoConsumio ubicacion.repartijaId claim'.participante
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
+    unless (null cambiados)
+      $ registrarEvento ubicacion.grupoId actor
+      $ E.ItemReclamado (E.reclamoDeItem pago repartija pagadoYConsumido claim')
 
-marcarNoConsumio :: ULID -> M.ParticipanteId -> Pg M.RepartijaForFrontend
-marcarNoConsumio repartijaId participanteId = do
-  grupoId <-
-    fetchGrupoIdFromRepartija repartijaId
-      `orElseMay` panic "grupoId not found"
-  runInsert
-    $ insertOnConflict
-      db.repartija_no_consumieron
-      ( insertValues
-          [ RepartijaNoConsumio
-              { repartija = DistribucionRepartijaId repartijaId
-              , participante = participanteId2Persistent participanteId
-              }
-          ]
-      )
-      anyConflict
-      onConflictDoNothing
-  recalcularRepartija grupoId repartijaId
+marcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
+marcarNoConsumio actor ubicacion participanteId = do
+  marcados <-
+    runPgInsertReturningList
+      $ insertReturning
+        db.repartija_no_consumieron
+        ( insertValues
+            [ RepartijaNoConsumio
+                { repartija = DistribucionRepartijaId ubicacion.repartijaId
+                , participante = participanteId2Persistent participanteId
+                }
+            ]
+        )
+        (onConflict anyConflict onConflictDoNothing)
+        (Just identity)
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
+    unless (null marcados)
+      $ registrarEvento ubicacion.grupoId actor
+      $ E.NoConsumioMarcado (E.reclamoDeNoConsumio pago repartija pagadoYConsumido participanteId)
 
-desmarcarNoConsumio :: ULID -> M.ParticipanteId -> Pg M.RepartijaForFrontend
-desmarcarNoConsumio repartijaId participanteId = do
-  grupoId <-
-    fetchGrupoIdFromRepartija repartijaId
-      `orElseMay` panic "grupoId not found"
-  borrarNoConsumio repartijaId participanteId
-  recalcularRepartija grupoId repartijaId
+desmarcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
+desmarcarNoConsumio actor ubicacion participanteId = do
+  desmarcado <- borrarNoConsumio ubicacion.repartijaId participanteId
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
+    when desmarcado
+      $ registrarEvento ubicacion.grupoId actor
+      $ E.NoConsumioDesmarcado (E.reclamoDeNoConsumio pago repartija pagadoYConsumido participanteId)
 
-borrarNoConsumio :: ULID -> M.ParticipanteId -> Pg ()
-borrarNoConsumio repartijaId participanteId =
-  runDelete
-    $ delete
-      db.repartija_no_consumieron
-      ( \fila ->
-          fila.repartija
-            ==. val_ (DistribucionRepartijaId repartijaId)
-            &&. fila.participante
-            ==. val_ (participanteId2Persistent participanteId)
-      )
+borrarNoConsumio :: ULID -> M.ParticipanteId -> Pg Bool
+borrarNoConsumio repartijaId participanteId = do
+  borrados <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.repartija_no_consumieron
+        ( \fila ->
+            fila.repartija
+              ==. val_ (DistribucionRepartijaId repartijaId)
+              &&. fila.participante
+              ==. val_ (participanteId2Persistent participanteId)
+        )
+        (.participante)
+  pure (not (null borrados))
 
 -- | Lo que le contesta al frontend una mutación de los claims de una
 -- repartija: la repartija como quedó, con el resumen de su gasto ya
 -- recalculado y guardado.
-recalcularRepartija :: ULID -> ULID -> Pg M.RepartijaForFrontend
-recalcularRepartija grupoId repartijaId = do
-  maybePagoId <- fetchPagoIdFromRepartija repartijaId
-  case maybePagoId of
-    Nothing -> fetchRepartijaExistente repartijaId
-    Just pagoId -> do
-      pago <- recalcularResumenGasto grupoId pagoId
-      case repartijaDePago repartijaId pago of
-        Nothing -> fetchRepartijaExistente repartijaId
-        Just repartija ->
-          pure $ M.repartijaForFrontend pago.pagoId pago.nombre pago.moneda repartija
+recalcularRepartija :: UbicacionDeRepartija -> (M.Pago -> M.Repartija -> [E.CambioDePagadoYConsumido] -> Pg ()) -> Pg M.RepartijaForFrontend
+recalcularRepartija ubicacion despues = do
+  (pago, cambios) <- recalcularResumenGasto ubicacion.grupoId ubicacion.pagoId
+  case repartijaDePago ubicacion.repartijaId pago of
+    Nothing -> fetchRepartijaExistente ubicacion.repartijaId
+    Just repartija -> do
+      despues pago repartija cambios
+      pure $ M.repartijaForFrontend pago.pagoId pago.nombre pago.moneda repartija
 
 aplicarAccionDeRepartija ::
-  UbicacionDeRepartija
+  E.Actor
+  -> UbicacionDeRepartija
   -> M.AccionDeRepartija
   -> Pg (Either M.AccionDeRepartijaInvalida M.RepartijaForFrontend)
-aplicarAccionDeRepartija ubicacion accion = do
+aplicarAccionDeRepartija actor ubicacion accion = do
   pago <- fetchPago ubicacion.grupoId ubicacion.pagoId
-  antes <-
-    pure (repartijaDePago ubicacion.repartijaId pago)
+  (distribucion, antes) <-
+    pure (repartijaYDistribucion ubicacion.repartijaId pago)
       `orElseMay` panic "el gasto no tiene la repartija"
-  nuevoItemId <- liftIO ULID.getULID
+  nuevoItemId <- generarULID
   for (M.aplicarAccionDeRepartija nuevoItemId accion antes) $ \despues -> do
-    -- 'savePago' no guarda los claims. Van antes que el gasto porque guardarlo
-    -- calcula el resumen con los claims que encuentra.
     guardarCambiosDeClaims (M.cambiosDeClaims antes.claims despues.claims)
-    guardado <- savePago ubicacion.grupoId (conRepartija despues pago)
-    pure
-      $ repartijaDePago ubicacion.repartijaId guardado
-      & fromMaybe (panic "el gasto guardado perdió su repartija")
-      & M.repartijaForFrontend guardado.pagoId guardado.nombre guardado.moneda
+    guardada <- saveRepartija pago.moneda distribucion.id despues
+    let guardado = conRepartija guardada pago
+    cambios <- recalcularPagadoYConsumido ubicacion.grupoId guardado
+    registrarEvento ubicacion.grupoId actor
+      $ E.RepartijaEditada
+      $ E.edicionDeRepartija nuevoItemId pago cambios antes despues accion
+    pure $ M.repartijaForFrontend guardado.pagoId guardado.nombre guardado.moneda guardada
 
 -- | Se borra primero, así un claim nuevo puede ocupar el lugar (participante e
 -- item) de uno borrado.
@@ -1491,7 +1612,7 @@ guardarCambiosDeClaims cambios = do
   claims <- forM cambios.nuevosOModificados $ \claim ->
     if claim.id == nullUlid
       then do
-        claimId <- liftIO ULID.getULID
+        claimId <- generarULID
         pure
           M.RepartijaClaim
             { M.id = claimId
@@ -1529,46 +1650,54 @@ conRepartija repartija pago =
 -- | La repartija de un gasto, buscándola en las dos distribuciones (puede estar
 -- tanto del lado de los pagadores como del de los deudores).
 repartijaDePago :: ULID -> M.Pago -> Maybe M.Repartija
-repartijaDePago repartijaId pago =
+repartijaDePago repartijaId pago = snd <$> repartijaYDistribucion repartijaId pago
+
+repartijaYDistribucion :: ULID -> M.Pago -> Maybe (M.Distribucion, M.Repartija)
+repartijaYDistribucion repartijaId pago =
   [pago.pagadores, pago.deudores]
     & mapMaybe
       ( \distribucion -> case distribucion.tipo of
-          M.TipoDistribucionRepartija repartija -> Just repartija
+          M.TipoDistribucionRepartija repartija -> Just (distribucion, repartija)
           _ -> Nothing
       )
-    & find (\repartija -> repartija.id == repartijaId)
+    & find (\(_, repartija) -> repartija.id == repartijaId)
 
-deleteRepartijaClaim :: ULID -> Pg M.RepartijaForFrontend
-deleteRepartijaClaim claimId = do
-  -- Resolve the owning repartija before deleting, since we navigate through the claim.
-  repartijaId <-
-    fetchRepartijaIdFromClaim claimId
-      `orElseMay` panic "repartijaId not found"
-  grupoId <-
-    fetchGrupoIdFromClaim claimId
-      `orElseMay` panic "grupoId not found"
-  runDelete
-    $ delete
-      db.repartija_claims
-      (\c -> c.repartijaclaimId ==. val_ claimId)
-  recalcularRepartija grupoId repartijaId
+deleteRepartijaClaim :: E.Actor -> UbicacionDeRepartija -> ULID -> Pg M.RepartijaForFrontend
+deleteRepartijaClaim actor ubicacion claimId = do
+  borrados <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.repartija_claims
+        (\c -> c.repartijaclaimId ==. val_ claimId)
+        identity
+  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
+    forM_ borrados
+      $ registrarEvento ubicacion.grupoId actor
+      . E.ReclamoDeItemQuitado
+      . E.reclamoDeItem pago repartija pagadoYConsumido
+      . claimDesdeFila
 
 -- | Recalcula y guarda el resumen de un gasto. Llamalo desde cualquier mutación
 -- que pueda cambiar el reparto sin pasar por 'savePago' (editar los claims de
 -- una repartija, por ejemplo).
 -- Devuelve el gasto que leyó para recalcular, así quien la llama no lo tiene que
 -- volver a pedir.
-recalcularResumenGasto :: ULID -> ULID -> Pg M.Pago
+recalcularResumenGasto :: ULID -> ULID -> Pg (M.Pago, [E.CambioDePagadoYConsumido])
 recalcularResumenGasto grupoId pagoId = do
   pago <- fetchPago grupoId pagoId
+  cambios <- recalcularPagadoYConsumido grupoId pago
+  pure (pago, cambios)
+
+recalcularPagadoYConsumido :: ULID -> M.Pago -> Pg [E.CambioDePagadoYConsumido]
+recalcularPagadoYConsumido grupoId pago = do
   let resumen = M.getResumenGasto pago
   runUpdate
     $ update
       db.pagos
       (\p -> p.resumen <-. val_ (ResumenGuardado.resumen2Guardado resumen))
       (\p -> p.pagoId ==. val_ pago.pagoId)
-  escribirPagadoYConsumido grupoId pago resumen
-  pure pago
+  (viejas, nuevas) <- escribirPagadoYConsumido grupoId pago resumen
+  pure $ E.cambiosDePagadoYConsumido False (pagadoYConsumidoDeFilas viejas) (pagadoYConsumidoDeFilas nuevas)
 
 -- | Query fragment: the pago that owns a given repartija row, following
 -- distribución → pago (one repartija belongs to one distribución, which is
@@ -1594,15 +1723,6 @@ pagoDeRepartijaId repartijaId = do
   guard_ (repartija.id ==. val_ repartijaId)
   pagoDeRepartija repartija
 
--- | Query fragment: the pago that owns the claim with the given id, following
--- claim → item → repartija → pago.
-pagoDeClaimId ::
-  (HasSqlEqualityCheck be ULID, BeamSqlBackendCanSerialize be ULID) =>
-  ULID
-  -> Q be RepartixDb s (PagoT (QExpr be s))
-pagoDeClaimId claimId =
-  repartijaDeClaimId claimId >>= pagoDeRepartija
-
 repartijaDeClaimId ::
   (HasSqlEqualityCheck be ULID, BeamSqlBackendCanSerialize be ULID) =>
   ULID
@@ -1619,14 +1739,6 @@ repartijaDeClaimId claimId = do
 grupoIdDePago :: PagoT (QExpr be s) -> QExpr be s ULID
 grupoIdDePago pago = let GrupoId grupoId = pago.pagoGrupo in grupoId
 
-fetchPagoIdFromRepartija :: ULID -> Pg (Maybe ULID)
-fetchPagoIdFromRepartija repartijaId =
-  runSelectReturningOne $ select $ (.pagoId) <$> pagoDeRepartijaId repartijaId
-
-fetchRepartijaIdFromClaim :: ULID -> Pg (Maybe ULID)
-fetchRepartijaIdFromClaim claimId =
-  runSelectReturningOne $ select $ (.id) <$> repartijaDeClaimId claimId
-
 claimToRow :: M.RepartijaClaim -> RepartijaClaim
 claimToRow claim =
   RepartijaClaim
@@ -1642,8 +1754,8 @@ data CongelamientoRechazado
   | FaltanTasasDeCambio [M.Moneda]
   deriving stock (Show, Eq)
 
-congelarGrupo :: ULID -> Pg (Either CongelamientoRechazado M.Grupo)
-congelarGrupo grupoId = runExceptT $ do
+congelarGrupo :: E.Actor -> ULID -> Pg (Either CongelamientoRechazado M.Grupo)
+congelarGrupo actor grupoId = runExceptT $ do
   grupo <- buscarElGrupo
   verificarGastosValidos
 
@@ -1654,6 +1766,7 @@ congelarGrupo grupoId = runExceptT $ do
 
   lift $ saveTransferenciasPendientes grupo.monedaPorDefecto transferenciasMinimas
 
+  lift $ registrarEvento grupoId actor E.GrupoCongelado
   lift $ marcarGrupoComoCongelado grupo
   where
     buscarElGrupo =
@@ -1689,8 +1802,8 @@ congelarGrupo grupoId = runExceptT $ do
 
     saveTransferenciasPendientes moneda sugeridas = do
       borrarTransferenciasPendientes grupoId
-      filas <- liftIO $ forM sugeridas $ \sugerida -> do
-        tid <- ULID.getULID
+      filas <- forM sugeridas $ \sugerida -> do
+        tid <- generarULID
         pure
           $ transferenciaRow grupoId
           $ M.Transferencia
@@ -1707,13 +1820,13 @@ congelarGrupo grupoId = runExceptT $ do
         $ insertValues filas
 
     marcarGrupoComoCongelado grupo = do
-      ahora <- liftIO getCurrentTime
+      momento <- conseguirFechaActual
       runUpdate
         $ update
           db.grupos
-          (\g -> g.congelado_at <-. val_ (Just ahora))
+          (\g -> g.congelado_at <-. val_ (Just momento))
           (\g -> g.id ==. val_ grupoId)
-      pure $ grupo{M.congeladoAt = Just ahora}
+      pure $ grupo{M.congeladoAt = Just momento}
 
 data GrupoNoEditable
   = GrupoInexistente
@@ -1737,14 +1850,18 @@ withGrupoDescongelado grupoId accion = do
     Just (Just _) -> pure $ Left GrupoYaCongelado
     Just Nothing -> Right <$> accion
 
-unfreezeGrupo :: ULID -> Pg ()
-unfreezeGrupo grupoId = do
+unfreezeGrupo :: E.Actor -> ULID -> Pg ()
+unfreezeGrupo actor grupoId = do
   borrarTransferenciasPendientes grupoId
-  runUpdate
-    $ update
-      db.grupos
-      (\g -> g.congelado_at <-. val_ Nothing)
-      (\g -> g.id ==. val_ grupoId)
+  descongelados <-
+    runPgUpdateReturningList
+      $ updateReturning
+        db.grupos
+        (\g -> g.congelado_at <-. val_ Nothing)
+        (\g -> g.id ==. val_ grupoId &&. isJust_ g.congelado_at)
+        (.id)
+  unless (null descongelados)
+    $ registrarEvento grupoId actor E.GrupoDescongelado
 
 -- | Las pendientes son la sugerencia que dejó el congelamiento, así que
 -- descongelar las tira. Las hechas se quedan: son plata que ya se movió y
@@ -1768,16 +1885,21 @@ transferenciaRow grupoId t =
     , saldada_at = t.saldadaAt
     }
 
+registrarEventoDeTransferencia :: E.Actor -> ULID -> (E.DatosDeTransferencia -> E.TipoEvento) -> M.Transferencia -> Pg ()
+registrarEventoDeTransferencia actor grupoId evento transferencia =
+  registrarEvento grupoId actor (evento (E.datosDeTransferencia transferencia))
+
 crearTransferenciaSaldada ::
-  ULID
+  E.Actor
+  -> ULID
   -> M.ParticipanteId
   -> M.ParticipanteId
   -> M.Monto
   -> M.Moneda
   -> Pg M.Transferencia
-crearTransferenciaSaldada grupoId participanteFrom participanteTo monto moneda = do
-  transferenciaId <- liftIO ULID.getULID
-  ahora <- liftIO getCurrentTime
+crearTransferenciaSaldada actor grupoId participanteFrom participanteTo monto moneda = do
+  transferenciaId <- generarULID
+  momento <- conseguirFechaActual
 
   let transferencia =
         M.Transferencia
@@ -1786,54 +1908,63 @@ crearTransferenciaSaldada grupoId participanteFrom participanteTo monto moneda =
           , M.to = participanteTo
           , M.monto = monto
           , M.moneda = moneda
-          , M.saldadaAt = Just ahora
+          , M.saldadaAt = Just momento
           }
 
   runInsert
     $ insert db.transferencias
     $ insertValues [transferenciaRow grupoId transferencia]
 
+  registrarEventoDeTransferencia actor grupoId E.TransferenciaCreada transferencia
   pure transferencia
 
 -- | Devuelve cómo quedó, o 'Nothing' si no es de ese grupo.
-marcarTransferenciaSaldada :: ULID -> ULID -> Pg (Maybe M.Transferencia)
-marcarTransferenciaSaldada grupoId transferenciaId = do
-  ahora <- liftIO getCurrentTime
-  cambiarSaldadaAt grupoId transferenciaId (Just ahora)
+marcarTransferenciaSaldada :: E.Actor -> ULID -> ULID -> Pg (Maybe M.Transferencia)
+marcarTransferenciaSaldada actor grupoId transferenciaId = do
+  momento <- conseguirFechaActual
+  (vieja, nueva) <- cambiarSaldadaAt grupoId transferenciaId (Just momento)
+  forM_ (find (\t -> isNothing t.saldadaAt) vieja)
+    $ registrarEventoDeTransferencia actor grupoId E.TransferenciaSaldada
+  pure nueva
 
 -- | La vuelve a dejar pendiente. Solo tiene sentido con el grupo congelado, que
 -- es lo único que le da lugar a una transferencia pendiente.
-desmarcarTransferenciaSaldada :: ULID -> ULID -> Pg (Maybe M.Transferencia)
-desmarcarTransferenciaSaldada grupoId transferenciaId =
-  cambiarSaldadaAt grupoId transferenciaId Nothing
+desmarcarTransferenciaSaldada :: E.Actor -> ULID -> ULID -> Pg (Maybe M.Transferencia)
+desmarcarTransferenciaSaldada actor grupoId transferenciaId = do
+  (vieja, nueva) <- cambiarSaldadaAt grupoId transferenciaId Nothing
+  forM_ (find (\t -> isJust t.saldadaAt) vieja)
+    $ registrarEventoDeTransferencia actor grupoId E.TransferenciaDesaldada
+  pure nueva
 
--- | Con @RETURNING@, así quien la cambió se entera de cómo quedó sin una
--- segunda query.
-cambiarSaldadaAt :: ULID -> ULID -> Maybe UTCTime -> Pg (Maybe M.Transferencia)
-cambiarSaldadaAt grupoId transferenciaId saldadaAt = do
-  filas <-
-    runPgUpdateReturningList
-      $ updateReturning
-        db.transferencias
-        (\t -> t.saldada_at <-. val_ saldadaAt)
-        (\t -> t.id ==. val_ transferenciaId &&. t.grupo ==. GrupoId (val_ grupoId))
-        identity
-  pure $ transferenciaDesdeFila <$> headMay filas
+cambiarSaldadaAt :: ULID -> ULID -> Maybe UTCTime -> Pg (Maybe M.Transferencia, Maybe M.Transferencia)
+cambiarSaldadaAt grupoId transferenciaId saldadaAt =
+  viejaYNueva
+    <$> updateReturningOldAndNew
+      db.transferencias
+      (\t -> t.saldada_at <-. val_ saldadaAt)
+      (\t -> t.id ==. val_ transferenciaId &&. t.grupo ==. GrupoId (val_ grupoId))
+
+viejaYNueva :: [(Transferencia, Transferencia)] -> (Maybe M.Transferencia, Maybe M.Transferencia)
+viejaYNueva filas =
+  ( transferenciaDesdeFila . fst <$> headMay filas
+  , transferenciaDesdeFila . snd <$> headMay filas
+  )
 
 -- | Corrige quién, a quién y cuánto. No toca 'saldada_at': editarla no cambia
 -- cuándo se movió la plata. 'Nothing' si no es de ese grupo.
 editarTransferencia ::
-  ULID
+  E.Actor
+  -> ULID
   -> ULID
   -> M.ParticipanteId
   -> M.ParticipanteId
   -> M.Monto
   -> M.Moneda
   -> Pg (Maybe M.Transferencia)
-editarTransferencia grupoId transferenciaId participanteFrom participanteTo monto moneda = do
-  filas <-
-    runPgUpdateReturningList
-      $ updateReturning
+editarTransferencia actor grupoId transferenciaId participanteFrom participanteTo monto moneda = do
+  (vieja, nueva) <-
+    viejaYNueva
+      <$> updateReturningOldAndNew
         db.transferencias
         ( \t ->
             mconcat
@@ -1846,20 +1977,31 @@ editarTransferencia grupoId transferenciaId participanteFrom participanteTo mont
               ]
         )
         (\t -> t.id ==. val_ transferenciaId &&. t.grupo ==. GrupoId (val_ grupoId))
-        identity
-  pure $ transferenciaDesdeFila <$> headMay filas
+  forM_ (join (E.edicionDeTransferencia <$> vieja <*> nueva))
+    $ registrarEvento grupoId actor
+    . E.TransferenciaEditada
+  pure nueva
 
 -- | La borra del todo, para cuando esa transferencia nunca pasó. Distinto de
 -- desmarcarla, que la deja pendiente porque todavía hay que hacerla.
-borrarTransferencia :: ULID -> ULID -> Pg ()
-borrarTransferencia grupoId transferenciaId =
-  runDelete
-    $ delete
-      db.transferencias
-      (\t -> t.id ==. val_ transferenciaId &&. t.grupo ==. GrupoId (val_ grupoId))
+borrarTransferencia :: E.Actor -> ULID -> ULID -> Pg ()
+borrarTransferencia actor grupoId transferenciaId = do
+  borradas <-
+    runPgDeleteReturningList
+      $ deleteReturning
+        db.transferencias
+        (\t -> t.id ==. val_ transferenciaId &&. t.grupo ==. GrupoId (val_ grupoId))
+        identity
+  forM_ borradas
+    $ registrarEventoDeTransferencia actor grupoId E.TransferenciaBorrada
+    . transferenciaDesdeFila
 
-updateGrupo :: ULID -> Text -> M.Moneda -> Pg ()
-updateGrupo grupoId nombre monedaPorDefecto = do
+updateGrupo :: E.Actor -> M.Grupo -> Text -> M.Moneda -> Pg ()
+updateGrupo actor viejo nombre monedaPorDefecto = do
+  let grupoId = viejo.id
+  forM_ (E.edicionDeGrupo viejo nombre monedaPorDefecto)
+    $ registrarEvento grupoId actor
+    . E.GrupoEditado
   runUpdate
     $ update
       db.grupos
@@ -1933,15 +2075,19 @@ filasDeTasasDeCambio cuales = do
     & fmap
       ( \tasa ->
           ( case tasa.grupo of GrupoId grupoId -> grupoId
-          , M.TasaDeCambio
-              { M.id = tasa.id
-              , M.unaMoneda = tasa.una_moneda
-              , M.otraMoneda = tasa.otra_moneda
-              , M.unMonto = desdeUnidadesMinimas tasa.una_moneda tasa.un_monto_en_unidades_minimas
-              , M.otroMonto = desdeUnidadesMinimas tasa.otra_moneda tasa.otro_monto_en_unidades_minimas
-              }
+          , tasaDesdeFila tasa
           )
       )
+
+tasaDesdeFila :: TasaDeCambio -> M.TasaDeCambio
+tasaDesdeFila tasa =
+  M.TasaDeCambio
+    { M.id = tasa.id
+    , M.unaMoneda = tasa.una_moneda
+    , M.otraMoneda = tasa.otra_moneda
+    , M.unMonto = desdeUnidadesMinimas tasa.una_moneda tasa.un_monto_en_unidades_minimas
+    , M.otroMonto = desdeUnidadesMinimas tasa.otra_moneda tasa.otro_monto_en_unidades_minimas
+    }
 
 -- | Deja primero la moneda que va antes por código, que es el orden en que se
 -- guarda el par y lo que pide el CHECK de la tabla. El @from@ y el @to@ existen
@@ -1965,20 +2111,25 @@ normalizarTasa tasa
 -- | Reemplaza todas las tasas que involucran a esa moneda. Que las tasas tengan
 -- sentido lo decide 'M.validarTablaDeTasas' antes de llegar acá; lo único que
 -- agrega esta capa es el orden del par.
-guardarTasasDeCambio :: ULID -> M.Moneda -> [M.TasaDeCambio] -> Pg [M.TasaDeCambio]
-guardarTasasDeCambio grupoId moneda tasas = do
-  runDelete
-    $ delete
-      db.tasas_de_cambio
-      ( \tasa ->
-          (tasa.grupo ==. GrupoId (val_ grupoId))
-            &&. (tasa.una_moneda ==. val_ moneda ||. tasa.otra_moneda ==. val_ moneda)
-      )
+guardarTasasDeCambio :: E.Actor -> ULID -> M.Moneda -> [M.TasaDeCambio] -> Pg [M.TasaDeCambio]
+guardarTasasDeCambio actor grupoId moneda tasas = do
+  antes <-
+    fmap tasaDesdeFila
+      <$> runPgDeleteReturningList
+        ( deleteReturning
+            db.tasas_de_cambio
+            ( \tasa ->
+                (tasa.grupo ==. GrupoId (val_ grupoId))
+                  &&. (tasa.una_moneda ==. val_ moneda ||. tasa.otra_moneda ==. val_ moneda)
+            )
+            identity
+        )
 
   unless (null tasas) $ do
-    liftIO
-      ( forM tasas $ \tasa -> do
-          tasaId <- ULID.getULID
+    forM
+      tasas
+      ( \tasa -> do
+          tasaId <- generarULID
           let normalizada = normalizarTasa tasa
           pure
             $ TasaDeCambio
@@ -1992,11 +2143,13 @@ guardarTasasDeCambio grupoId moneda tasas = do
       )
       >>= (runInsert . insert db.tasas_de_cambio . insertValues)
 
-  fetchTasasDeCambio grupoId
-
-fetchGrupoIdFromRepartija :: ULID -> Pg (Maybe ULID)
-fetchGrupoIdFromRepartija repartijaId =
-  runSelectReturningOne $ select $ grupoIdDePago <$> pagoDeRepartijaId repartijaId
+  despues <- fetchTasasDeCambio grupoId
+  let deLaMoneda = filter (\t -> t.unaMoneda == moneda || t.otraMoneda == moneda)
+      comparables = sort . fmap (\t -> show (t.unaMoneda, t.otraMoneda, t.unMonto, t.otroMonto) :: Text) . deLaMoneda
+  when (comparables antes /= comparables despues)
+    $ registrarEvento grupoId actor
+    $ E.TasasDeCambioActualizadas (E.cambioDeTasas moneda (deLaMoneda despues))
+  pure despues
 
 fetchUbicacionDeRepartija :: ULID -> Pg (Maybe UbicacionDeRepartija)
 fetchUbicacionDeRepartija repartijaId =
@@ -2007,9 +2160,18 @@ fetchUbicacionDeRepartija repartijaId =
           UbicacionDeRepartija{repartijaId = repartijaId, pagoId = pagoId, grupoId = grupoId}
       )
 
-fetchGrupoIdFromClaim :: ULID -> Pg (Maybe ULID)
-fetchGrupoIdFromClaim claimId =
-  runSelectReturningOne $ select $ grupoIdDePago <$> pagoDeClaimId claimId
+fetchUbicacionDeClaim :: ULID -> Pg (Maybe UbicacionDeRepartija)
+fetchUbicacionDeClaim claimId =
+  runSelectReturningOne
+    ( select $ do
+        repartija <- repartijaDeClaimId claimId
+        pago <- pagoDeRepartija repartija
+        pure (repartija.id, pago.pagoId, grupoIdDePago pago)
+    )
+    <&> fmap
+      ( \(repartijaId, pagoId, grupoId) ->
+          UbicacionDeRepartija{repartijaId = repartijaId, pagoId = pagoId, grupoId = grupoId}
+      )
 
 distribucionDeSobrasToText :: M.DistribucionDeSobras -> Text
 distribucionDeSobrasToText = \case
@@ -2021,3 +2183,160 @@ distribucionDeSobrasFromText = \case
   "SobrasNoDistribuir" -> M.SobrasNoDistribuir
   "SobrasProporcional" -> M.SobrasProporcional
   other -> panic $ "Unknown DistribucionDeSobras: " <> other
+
+registrarEvento :: ULID -> E.Actor -> E.TipoEvento -> Pg ()
+registrarEvento grupoId actor evento = do
+  eventoId <- generarULID
+  ocurridoAt <- conseguirFechaActual
+  runInsert
+    $ insert db.eventos_grupo
+    $ insertValues [filaDeEvento grupoId actor eventoId ocurridoAt evento]
+
+filaDeEvento :: ULID -> E.Actor -> ULID -> UTCTime -> E.TipoEvento -> EventoGrupo
+filaDeEvento grupoId actor eventoId ocurridoAt evento =
+  EventoGrupo
+    { id = eventoId
+    , grupo = GrupoId grupoId
+    , tipo = tipoDeEvento evento
+    , entidades = V.fromList (entidadesDeEvento grupoId evento)
+    , actor_user_id = actor.userId
+    , actor_participante_id = actor.participante
+    , payload = PgJSONB (payloadDeEvento evento)
+    , ocurrido_at = ocurridoAt
+    }
+
+eventosPorPagina :: Integer
+eventosPorPagina = 50
+
+fetchEventos :: ULID -> Maybe ULID -> Pg E.PaginaDeEventos
+fetchEventos grupoId antesDe = do
+  filas <-
+    runSelectReturningList
+      $ select
+      $ all_ db.eventos_grupo
+      & filter_ (\e -> e.grupo ==. GrupoId (val_ grupoId))
+      & filter_ (\e -> maybe (val_ True) (\cursor -> e.id <. val_ cursor) antesDe)
+      & orderBy_ (desc_ . (.id))
+      & limit_ (eventosPorPagina + 1)
+  eventos <- traverse eventoDesdeFila (take (fromIntegral eventosPorPagina) filas)
+  let hayMas = length filas > fromIntegral eventosPorPagina
+  pure
+    E.PaginaDeEventos
+      { E.eventos = eventos
+      , E.siguiente = if hayMas then (.id) <$> lastMay eventos else Nothing
+      }
+
+existeGrupo :: ULID -> Pg Bool
+existeGrupo grupoId =
+  isJust
+    <$> runSelectReturningOne
+      ( select
+          $ fmap (.id)
+          $ filter_ (\g -> g.id ==. val_ grupoId)
+          $ all_ db.grupos
+      )
+
+eventoDesdeFila :: EventoGrupo -> Pg E.Evento
+eventoDesdeFila fila = do
+  evento <- case fila.payload of
+    PgJSONB payload -> case leerEvento fila.tipo payload of
+      Right evento -> pure (E.Legible evento)
+      Left motivo -> do
+        Telemetry.logError
+          "evento.ilegible"
+          [ Telemetry.logAttr "app.evento.id" fila.id
+          , Telemetry.logAttr "app.evento.tipo" fila.tipo
+          , Telemetry.logAttr "error.message" motivo
+          ]
+        pure (E.Ilegible E.EventoIlegible{E.tipo = fila.tipo, E.contenido = decodeUtf8 (LBS.toStrict (Aeson.encode payload))})
+  pure
+    E.Evento
+      { E.id = fila.id
+      , E.actor =
+          E.Actor
+            { E.userId = fila.actor_user_id
+            , E.participante = fila.actor_participante_id
+            }
+      , E.evento = evento
+      , E.ocurridoAt = fila.ocurrido_at
+      }
+
+topeDeNovedades :: Int
+topeDeNovedades = 100
+
+topeDeNovedadesDelDashboard :: Int
+topeDeNovedadesDelDashboard = 11
+
+fetchNovedades :: ULID -> ULID -> Pg (Maybe E.Novedades)
+fetchNovedades grupoId participanteId = do
+  fila <- runSelectReturningOne $ select $ do
+    participante <- all_ db.participantes
+    guard_ (participante.id ==. val_ participanteId)
+    guard_ (participante.grupo ==. GrupoId (val_ grupoId))
+    visto <- leftJoin_ (all_ db.eventos_vistos) (\v -> v.participante ==. ParticipanteId participante.id)
+    pure
+      ( visto.ultimo_evento_id
+      , cantidadDeEventosSinVer (fromIntegral topeDeNovedades) (val_ grupoId, participante.id, visto.ultimo_evento_id)
+      )
+  pure
+    $ fila
+    <&> \(ultimoVisto, cantidad) ->
+      E.Novedades
+        { E.cantidad = fromIntegral cantidad
+        , E.ultimoVisto = ultimoVisto
+        }
+
+cantidadDeEventosSinVer ::
+  forall s.
+  Integer
+  -> (QExpr Postgres s ULID, QExpr Postgres s ULID, QExpr Postgres s (Maybe ULID))
+  -> QExpr Postgres s Int64
+cantidadDeEventosSinVer tope correlacion =
+  subquery_
+    $ aggregate_ (\_ -> as_ @Int64 countAll_)
+    $ eventosSinVer tope (rewriteThread (Proxy @(QNested s)) correlacion)
+
+novedadesDeUsuario :: ULID -> Pg (Map ULID Int)
+novedadesDeUsuario userId = do
+  filas <- runSelectReturningList
+    $ select
+    $ aggregate_ (\(grupo, _) -> (group_ grupo, as_ @Int64 countAll_))
+    $ do
+      participante <- all_ db.participantes
+      guard_ (participante.user ==. UserId (val_ (Just userId)))
+      visto <- leftJoin_ (all_ db.eventos_vistos) (\v -> v.participante ==. ParticipanteId participante.id)
+      let GrupoId grupoId = participante.grupo
+      eventoId <- lateral_ (grupoId, participante.id, visto.ultimo_evento_id) (eventosSinVer (fromIntegral topeDeNovedadesDelDashboard))
+      pure (grupoId, eventoId)
+  pure $ Map.fromList [(grupoId, fromIntegral cantidad) | (grupoId, cantidad) <- filas]
+
+eventosSinVer ::
+  forall s.
+  Integer
+  -> (QExpr Postgres s ULID, QExpr Postgres s ULID, QExpr Postgres s (Maybe ULID))
+  -> Q Postgres RepartixDb s (QExpr Postgres s ULID)
+eventosSinVer tope correlacion =
+  limit_ tope $ do
+    let (grupoId, participanteId, ultimoVisto) = rewriteThread (Proxy @(QNested s)) correlacion
+    e <- all_ db.eventos_grupo
+    guard_ (e.grupo ==. GrupoId grupoId)
+    guard_ (e.id >. fromMaybe_ (val_ nullUlid) ultimoVisto)
+    guard_ (isNothing_ e.actor_participante_id ||. e.actor_participante_id /=. just_ participanteId)
+    pure e.id
+
+marcarEventosVistos :: ULID -> ULID -> ULID -> Pg ()
+marcarEventosVistos grupoId participanteId eventoId =
+  runInsert
+    $ insertOnConflict
+      db.eventos_vistos
+      ( insertFrom $ do
+          participante <- all_ db.participantes
+          guard_ (participante.id ==. val_ participanteId)
+          guard_ (participante.grupo ==. GrupoId (val_ grupoId))
+          pure EventoVisto{participante = ParticipanteId participante.id, ultimo_evento_id = val_ eventoId}
+      )
+      (conflictingFields primaryKey)
+      ( onConflictUpdateSetWhere
+          (\fila nueva -> fila.ultimo_evento_id <-. nueva.ultimo_evento_id)
+          (\fila nueva -> current_ fila.ultimo_evento_id <. nueva.ultimo_evento_id)
+      )

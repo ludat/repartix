@@ -1,7 +1,7 @@
 module Models.Store.Types exposing (Store, StoreMsg(..))
 
 import Dict exposing (Dict)
-import Generated.Api exposing (Grupo, PagadoYConsumido, Pago, RepartijaForFrontend, ResumenGrupo, ShallowPago, Transferencia, ULID)
+import Generated.Api exposing (Grupo, Novedades, PagadoYConsumido, Pago, RepartijaForFrontend, ResumenGrupo, ShallowPago, Transferencia, ULID)
 import RemoteData exposing (WebData)
 
 
@@ -13,6 +13,7 @@ type alias Store =
     , transferenciasPorGrupo : Dict ULID (WebData (List Transferencia))
     , repartijas : Dict ULID (WebData RepartijaForFrontend)
     , pagos : Dict ULID (WebData Pago)
+    , novedades : Dict ( ULID, ULID ) (WebData Novedades)
     }
 
 
@@ -36,3 +37,6 @@ type StoreMsg
     | FetchPago ULID ULID
     | RepartijaFetched ULID (WebData RepartijaForFrontend)
     | FetchRepartija ULID
+    | NovedadesFetched ULID ULID (WebData Novedades)
+    | FetchNovedades ULID ULID
+    | MarcarVisto ULID ULID ULID

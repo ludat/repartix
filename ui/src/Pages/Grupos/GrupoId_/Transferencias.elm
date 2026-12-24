@@ -30,7 +30,7 @@ page : Shared.Model -> Route { grupoId : String } -> Page Model Msg
 page shared route =
     Page.new
         { init = \() -> init route.params.grupoId shared.store
-        , update = update
+        , update = update (Shared.participantePropio shared route.params.grupoId)
         , subscriptions = subscriptions
         , view = view shared.store shared.timezone shared.now
         }
@@ -80,8 +80,8 @@ type Msg
     | DescongelarGrupoResponse (Result Http.Error Grupo)
 
 
-update : Msg -> Model -> ( Model, Effect Msg )
-update msg model =
+update : Maybe ULID -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio msg model =
     case msg of
         MostrarModalDeCongelarGrupo ->
             ( { model | mostrarModalDeConfirmacion = True }
@@ -95,7 +95,7 @@ update msg model =
 
         CongelarGrupo ->
             ( { model | congelarGrupoRequest = Loading }
-            , Effect.sendCmd <| Api.postGrupoByIdFreeze model.grupoId CongelarGrupoResponse
+            , Effect.sendCmd <| Api.postGrupoByIdFreeze participantePropio model.grupoId CongelarGrupoResponse
             )
 
         CongelarGrupoResponse (Ok grupo) ->
@@ -129,7 +129,7 @@ update msg model =
 
         DescongelarGrupo ->
             ( { model | descongelarGrupoRequest = Loading }
-            , Effect.sendCmd <| Api.deleteGrupoByIdFreeze model.grupoId DescongelarGrupoResponse
+            , Effect.sendCmd <| Api.deleteGrupoByIdFreeze participantePropio model.grupoId DescongelarGrupoResponse
             )
 
         DescongelarGrupoResponse (Ok grupo) ->
@@ -162,7 +162,7 @@ update msg model =
         SaldarTransferencia transferenciaId ->
             ( { model | confirmando = Nothing }
             , Effect.sendCmd <|
-                Api.postGrupoByIdTransferenciasByTransferenciaIdSaldar
+                Api.postGrupoByIdTransferenciasByTransferenciaIdSaldar participantePropio
                     model.grupoId
                     transferenciaId
                     (TransferenciaCambiada "Se registró la transferencia")
@@ -171,7 +171,7 @@ update msg model =
         DesmarcarTransferencia transferenciaId ->
             ( { model | confirmando = Nothing }
             , Effect.sendCmd <|
-                Api.deleteGrupoByIdTransferenciasByTransferenciaIdSaldar
+                Api.deleteGrupoByIdTransferenciasByTransferenciaIdSaldar participantePropio
                     model.grupoId
                     transferenciaId
                     (TransferenciaCambiada "La transferencia volvió a quedar pendiente")
@@ -267,14 +267,14 @@ viewContent store zone ahora model grupo =
         -- Las transferencias que ya se hicieron (registradas a mano, o de
         -- congelamientos anteriores) no se listan acá: están en la lista de
         -- gastos, y desde ahí se ven, editan y borran.
-        Success ( Api.GrupoAbierto resumen, _ ) ->
+        Success ( Api.ResumenDeGrupoAbierto resumen, _ ) ->
             div []
                 [ viewInvitacionACongelar resumen model
                 , viewPrevisualizar
                 , viewActivacionModal model
                 ]
 
-        Success ( Api.GrupoCongelado, transferencias ) ->
+        Success ( Api.ResumenDeGrupoCongelado, transferencias ) ->
             let
                 -- El plan que calculó este congelamiento, que es lo que hay
                 -- para hacer. Más nueva primero: el id es el orden en que se

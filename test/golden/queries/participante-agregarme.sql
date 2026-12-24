@@ -1,0 +1,6 @@
+-- db.write
+SELECT "t0"."id" AS "res0" FROM "participantes" AS "t0" WHERE (("t0"."grupo__id") = ('01KDVDNA000000000000000001')) AND (("t0"."user__id") IS NOT DISTINCT FROM ('01KDVDNA00000000000000000P'));
+INSERT INTO "participantes"("id", "grupo__id", "nombre", "user__id", "datos_de_cobro") VALUES ('01KDVDNA00000000000000000Q', '01KDVDNA000000000000000001', 'Pedro', '01KDVDNA00000000000000000P', null);
+SELECT "t0"."id" AS "res0", "t0"."grupo__id" AS "res1", "t0"."nombre" AS "res2", "t0"."user__id" AS "res3", "t0"."datos_de_cobro" AS "res4" FROM "participantes" AS "t0" WHERE ("t0"."id") = ('01KDVDNA00000000000000000Q');
+SELECT "t0"."id" AS "res0", "t0"."email" AS "res1", "t0"."nombre" AS "res2", "t0"."created_at" AS "res3", "t0"."datos_de_cobro" AS "res4" FROM "users" AS "t0" WHERE ("t0"."id") = ('01KDVDNA00000000000000000P');
+INSERT INTO "eventos_grupo"("id", "grupo__id", "tipo", "entidades", "actor_user_id", "actor_participante_id", "payload", "ocurrido_at") VALUES ('01KDVDNA00000000000000000R', '01KDVDNA000000000000000001', 'participante.agregado.v1', ARRAY['01KDVDNA00000000000000000Q'], '01KDVDNA00000000000000000P', '01KDVDNA00000000000000000Q', '{"participante":{"id":"01KDVDNA00000000000000000Q","nombre":"Pedro"},"userId":"01KDVDNA00000000000000000P"}'::jsonb, '2026-01-01 00:00:06Z');

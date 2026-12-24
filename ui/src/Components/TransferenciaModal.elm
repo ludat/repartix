@@ -83,6 +83,7 @@ type alias Campos =
 type alias Context =
     { grupoId : ULID
     , participanteId : Maybe ULID
+    , participantePropio : Maybe ULID
     , path : Path.Path
     , query : Dict String String
     , store : Store
@@ -98,6 +99,7 @@ context shared route =
     in
     { grupoId = grupoId
     , participanteId = Shared.currentParticipante shared grupoId
+    , participantePropio = Shared.participantePropio shared grupoId
     , path = route.path
     , query = route.query
     , store = shared.store
@@ -352,13 +354,13 @@ update ctx msg model =
                             case model.vista of
                                 Nueva ->
                                     ( { model | form = Just actualizado, enviando = True }
-                                    , Effect.sendCmd <| Api.postGrupoByIdTransferencias ctx.grupoId params Guardada
+                                    , Effect.sendCmd <| Api.postGrupoByIdTransferencias ctx.participantePropio ctx.grupoId params Guardada
                                     )
 
                                 Detalle transferenciaId ->
                                     ( { model | form = Just actualizado, enviando = True }
                                     , Effect.sendCmd <|
-                                        Api.putGrupoByIdTransferenciasByTransferenciaId ctx.grupoId transferenciaId params Guardada
+                                        Api.putGrupoByIdTransferenciasByTransferenciaId ctx.participantePropio ctx.grupoId transferenciaId params Guardada
                                     )
 
                                 Cerrado ->
@@ -415,7 +417,7 @@ update ctx msg model =
 
         Borrar transferenciaId ->
             ( { model | enviando = True }
-            , Effect.sendCmd <| Api.deleteGrupoByIdTransferenciasByTransferenciaId ctx.grupoId transferenciaId Borrada
+            , Effect.sendCmd <| Api.deleteGrupoByIdTransferenciasByTransferenciaId ctx.participantePropio ctx.grupoId transferenciaId Borrada
             )
 
         Borrada (Ok transferenciaId) ->

@@ -1,0 +1,52 @@
+operations:
+  - create_table:
+      name: eventos_grupo
+      columns:
+        - name: id
+          type: text
+          pk: true
+        - name: grupo__id
+          type: text
+          nullable: false
+          references:
+            table: grupos
+            column: id
+            name: fk_eventos_grupo_grupo__id
+        - name: tipo
+          type: text
+          nullable: false
+        - name: entidades
+          type: text[]
+          nullable: false
+        - name: actor_user_id
+          type: text
+          nullable: true
+        - name: actor_participante_id
+          type: text
+          nullable: true
+        - name: payload
+          type: jsonb
+          nullable: false
+        - name: ocurrido_at
+          type: timestamptz
+          nullable: false
+  - create_index:
+      name: idx_eventos_grupo_grupo_id
+      table: eventos_grupo
+      columns:
+        - column: grupo__id
+        - column: id
+  - create_table:
+      name: eventos_vistos
+      columns:
+        - name: participante__id
+          type: text
+          pk: true
+          references:
+            table: participantes
+            column: id
+            name: fk_eventos_vistos_participante__id
+            on_delete: CASCADE
+        - name: ultimo_evento_id
+          type: text
+          nullable: false

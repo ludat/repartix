@@ -1,6 +1,7 @@
 module Layouts.Default.Grupo exposing (Agregarme, ErrorAlAgregarme, Model, Msg, Props, layout)
 
 import Browser.Dom
+import Components.BadgeDeNovedades as BadgeDeNovedades
 import Components.Bootstrap as Bs
 import Components.PagoDetalleModal as PagoDetalleModal
 import Components.TransferenciaModal as TransferenciaModal
@@ -128,6 +129,13 @@ init transferenciaCtx route =
         [ Effect.map PagoModalMsg modalEffect
         , Effect.map TransferenciaModalMsg transferenciaEffect
         , Store.ensureTransferencias transferenciaCtx.grupoId
+        , if esHistorial route.path then
+            Effect.none
+
+          else
+            transferenciaCtx.participantePropio
+                |> Maybe.map (\participanteId -> Store.ensureNovedades transferenciaCtx.grupoId participanteId transferenciaCtx.store)
+                |> Maybe.withDefault Effect.none
         ]
     )
 
@@ -175,7 +183,19 @@ update ctx store currentUser msg model =
                 ( conTransferencia, efectoTransferencia ) =
                     update ctx store currentUser (TransferenciaModalMsg (TransferenciaModal.onUrlChanged cambio)) conPago
             in
-            ( conTransferencia, Effect.batch [ efectoPago, efectoTransferencia ] )
+            ( conTransferencia
+            , Effect.batch
+                [ efectoPago
+                , efectoTransferencia
+                , if cambio.from.path /= cambio.to.path && not (esHistorial cambio.to.path) then
+                    ctx.pago.participantePropio
+                        |> Maybe.map (Store.refreshNovedades ctx.pago.grupoId)
+                        |> Maybe.withDefault Effect.none
+
+                  else
+                    Effect.none
+                ]
+            )
 
         TransferenciaModalMsg subMsg ->
             let
@@ -212,7 +232,7 @@ update ctx store currentUser msg model =
         AgregarmeForm Form.Submit ->
             case model.agregarme of
                 Just agregarme ->
-                    enviarAgregarme currentUser agregarme model
+                    enviarAgregarme ctx.pago.participantePropio currentUser agregarme model
 
                 Nothing ->
                     ( model, Effect.none )
@@ -281,7 +301,7 @@ update ctx store currentUser msg model =
         IdentificarseComo grupoId participanteId ->
             case Store.getGrupo grupoId store |> RemoteData.toMaybe |> Maybe.andThen (\grupo -> findParticipante grupo participanteId) of
                 Just p ->
-                    ( model, identificarseComo currentUser grupoId p )
+                    ( model, Effect.batch [ identificarseComo currentUser grupoId p, Store.ensureNovedades grupoId p.id store ] )
 
                 Nothing ->
                     ( model, Effect.none )
@@ -330,8 +350,8 @@ identificarseComo currentUser grupoId participante =
             Effect.cambiarPreferenciaDeGrupo grupoId (ParticipanteId (Just participante.id))
 
 
-enviarAgregarme : WebData User -> Agregarme -> Model -> ( Model, Effect Msg )
-enviarAgregarme currentUser agregarme model =
+enviarAgregarme : Maybe ULID -> WebData User -> Agregarme -> Model -> ( Model, Effect Msg )
+enviarAgregarme participantePropio currentUser agregarme model =
     let
         enviado =
             { agregarme | form = Form.update validateAgregarme Form.Submit agregarme.form }
@@ -359,7 +379,8 @@ enviarAgregarme currentUser agregarme model =
                             )
 
                     _ ->
-                        Api.postGrupoByIdParticipantes agregarme.grupoId
+                        Api.postGrupoByIdParticipantes participantePropio
+                            agregarme.grupoId
                             params
                             (GotAgregarme << Result.mapError errorAlAgregarmeSinCuenta)
             )
@@ -627,12 +648,12 @@ viewGroupHeaderCompleto currentPath activeUser propio currentUser store grupo in
             ]
         , if info.showTabs then
             div [ Attr.id "grupo-tabs", class "container-fluid d-none d-md-block" ]
-                [ viewTabNav currentPath grupo ]
+                [ viewTabNav currentPath (cantidadDeNovedades propio store grupo) grupo ]
 
           else
             text ""
         , if info.showTabs then
-            viewBottomNav currentPath share grupo
+            viewBottomNav currentPath (cantidadDeNovedades propio store grupo) share grupo
 
           else
             text ""
@@ -929,6 +950,13 @@ headerInfo currentPath store currentUser grupo =
             , share = { path = currentPath, title = grupo.nombre }
             }
 
+        Path.Grupos_GrupoId__Historial _ ->
+            { breadcrumb = volverAlGrupo
+            , title = "Historial"
+            , showTabs = True
+            , share = { path = currentPath, title = grupo.nombre }
+            }
+
         Path.Grupos_GrupoId__Participantes _ ->
             { breadcrumb = volverAlGrupo
             , title = "Participantes"
@@ -1134,8 +1162,17 @@ viewBreadcrumb accion =
                 ]
 
 
-viewTabNav : Path.Path -> Grupo -> Html Msg
-viewTabNav currentPath grupo =
+cantidadDeNovedades : Maybe ULID -> Store -> Grupo -> Int
+cantidadDeNovedades propio store grupo =
+    propio
+        |> Maybe.map (\participanteId -> Store.getNovedades grupo.id participanteId store)
+        |> Maybe.andThen RemoteData.toMaybe
+        |> Maybe.map .cantidad
+        |> Maybe.withDefault 0
+
+
+viewTabNav : Path.Path -> Int -> Grupo -> Html Msg
+viewTabNav currentPath novedades grupo =
     Bs.navTabs [ class "border-0 mb-0" ]
         [ Bs.navTab
             { active = currentPath == Path.Grupos_Id_ { id = grupo.id }
@@ -1158,6 +1195,11 @@ viewTabNav currentPath grupo =
             }
             [ text "Participantes" ]
         , Bs.navTab
+            { active = currentPath == Path.Grupos_GrupoId__Historial { grupoId = grupo.id }
+            , attrs = [ Path.href <| Path.Grupos_GrupoId__Historial { grupoId = grupo.id }, Telemetry.click "nav_tabs.historial" ]
+            }
+            [ text "Historial", BadgeDeNovedades.view 100 novedades ]
+        , Bs.navTab
             { active = currentPath == Path.Grupos_GrupoId__Settings { grupoId = grupo.id }
             , attrs = [ Path.href <| Path.Grupos_GrupoId__Settings { grupoId = grupo.id }, Telemetry.click "nav_tabs.settings" ]
             }
@@ -1176,10 +1218,11 @@ de `md` para arriba.
 -}
 viewBottomNav :
     Path.Path
+    -> Int
     -> { title : String, url : String }
     -> Grupo
     -> Html Msg
-viewBottomNav currentPath share grupo =
+viewBottomNav currentPath novedades share grupo =
     let
         item track icon label path =
             a
@@ -1193,6 +1236,7 @@ viewBottomNav currentPath share grupo =
 
         masActive =
             (currentPath == Path.Grupos_GrupoId__Participantes { grupoId = grupo.id })
+                || (currentPath == Path.Grupos_GrupoId__Historial { grupoId = grupo.id })
                 || (currentPath == Path.Grupos_GrupoId__Settings { grupoId = grupo.id })
     in
     Html.nav [ Attr.id "grupo-nav-inferior", Css.navbar_bottom, Css.barra_inferior_fija ]
@@ -1215,7 +1259,18 @@ viewBottomNav currentPath share grupo =
                 , Attr.attribute "data-bs-toggle" "dropdown"
                 , Attr.attribute "aria-expanded" "false"
                 ]
-                [ i [ class "bi bi-three-dots" ] []
+                [ Html.span [ class "position-relative" ]
+                    [ i [ class "bi bi-three-dots" ] []
+                    , if novedades > 0 then
+                        Html.span
+                            [ class "position-absolute top-0 start-100 translate-middle p-1 bg-primary rounded-circle"
+                            , Attr.title "Hay novedades en el historial"
+                            ]
+                            []
+
+                      else
+                        text ""
+                    ]
                 , Html.span [] [ text "Más" ]
                 ]
             , ul [ class "dropdown-menu dropdown-menu-end shadow" ] <|
@@ -1228,6 +1283,18 @@ viewBottomNav currentPath share grupo =
                         ]
                         [ i [ class "bi bi-people me-2" ] []
                         , text "Participantes"
+                        ]
+                    ]
+                , li []
+                    [ a
+                        [ class "dropdown-item"
+                        , classList [ ( "active", currentPath == Path.Grupos_GrupoId__Historial { grupoId = grupo.id } ) ]
+                        , Path.href (Path.Grupos_GrupoId__Historial { grupoId = grupo.id })
+                        , Telemetry.click "nav_bottom.historial"
+                        ]
+                        [ i [ class "bi bi-clock-history me-2" ] []
+                        , text "Historial"
+                        , BadgeDeNovedades.view 100 novedades
                         ]
                     ]
                 , li []
@@ -1569,3 +1636,13 @@ mensajeDeErrorAlAgregarme agregarme =
 
         _ ->
             Nothing
+
+
+esHistorial : Path.Path -> Bool
+esHistorial path =
+    case path of
+        Path.Grupos_GrupoId__Historial _ ->
+            True
+
+        _ ->
+            False

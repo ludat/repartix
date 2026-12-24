@@ -39,5 +39,6 @@ type Msg
     | MarkChangelogRead
     | DismissRepartijaIntro
     | Tick Posix
+    | ActualizarHora
     | FetchTusGrupos
     | GotTusGrupos Clave (WebData (List GrupoConNombre))

@@ -8,6 +8,9 @@ module Site.Handler.Utils (
   throwGrupoNoEditable,
   throwJsonError,
 
+  -- * Actor
+  actorDe,
+
   -- * Base de datos
   runBeamFastRead,
   runBeamWrite,
@@ -18,7 +21,10 @@ import Data.Aeson
 import Servant
 
 import Preludat
+import Repartix.Evento (Actor (..))
 import Repartix.Persistence (GrupoNoEditable (..), runBeamFastRead, runBeamWrite)
+import Repartix.ULID (ULID)
+import Repartix.User (User (..))
 import Site.Types
 
 redirect :: ByteString -> AppHandler a
@@ -59,3 +65,6 @@ throwGrupoNoEditable :: GrupoNoEditable -> AppHandler a
 throwGrupoNoEditable = \case
   GrupoInexistente -> throwJsonError err404 "Grupo no encontrado"
   GrupoYaCongelado -> throwJsonError err423 "El grupo está congelado"
+
+actorDe :: Maybe User -> Maybe ULID -> Actor
+actorDe sesion participante = Actor{userId = fmap (.id) sesion, participante}

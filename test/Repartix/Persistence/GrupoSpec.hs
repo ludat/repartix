@@ -10,6 +10,7 @@ import Protolude
 import Test.Hspec
 
 import Repartix
+import Repartix.Evento (sinActor)
 import Repartix.Persistence
 import Repartix.Persistence.Pg (contandoQueries, liftPg)
 import Repartix.Persistence.SpecHook
@@ -56,11 +57,11 @@ spec = do
       pausa
       conPagoViejo <- runDb $ createGrupoForUser "Con pago viejo" user
       pausa
-      _ <- runDb $ savePago conPagoViejo.id (pagoDe conPagoViejo)
+      _ <- runDb $ savePago sinActor conPagoViejo.id (pagoDe conPagoViejo)
       pausa
       nuevo <- runDb $ createGrupoForUser "Nuevo" user
       pausa
-      _ <- runDb $ savePago viejo.id (pagoDe viejo)
+      _ <- runDb $ savePago sinActor viejo.id (pagoDe viejo)
 
       grupos <- runDb $ fetchGruposForUser user.id
       (grupos & fmap (.id)) `shouldBe` [viejo.id, nuevo.id, conPagoViejo.id]
@@ -124,7 +125,7 @@ spec = do
     it "no deja repetir el nombre de otro participante del grupo" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
 
-      result <- runDb $ addParticipante grupo.id "Juan"
+      result <- runDb $ addParticipante sinActor grupo.id "Juan"
 
       fmap (.nombre) result `shouldBe` Left NameAlreadyTaken
       Just despues <- runDb $ fetchGrupo grupo.id
@@ -133,14 +134,14 @@ spec = do
     it "le saca los espacios de alrededor al nombre" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
 
-      result <- runDb $ addParticipante grupo.id "  Ana "
+      result <- runDb $ addParticipante sinActor grupo.id "  Ana "
 
       fmap (.nombre) result `shouldBe` Right "Ana"
 
     it "no deja un nombre vacío" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
 
-      result <- runDb $ addParticipante grupo.id "   "
+      result <- runDb $ addParticipante sinActor grupo.id "   "
 
       fmap (.nombre) result `shouldBe` Left EmptyName
 
@@ -148,9 +149,9 @@ spec = do
     it "no borra un participante que está en un gasto" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
-      _ <- runDb $ savePago grupo.id (pagoDe grupo)
+      _ <- runDb $ savePago sinActor grupo.id (pagoDe grupo)
 
-      result <- runDb $ deleteShallowParticipante grupo.id participante.id
+      result <- runDb $ deleteShallowParticipante sinActor grupo.id participante.id
 
       result `shouldBe` Left (ParticipanteInUse UsedInGasto)
       Just despues <- runDb $ fetchGrupo grupo.id
@@ -164,7 +165,7 @@ spec = do
           <$> query_
             conn
             "select conname::text from pg_constraint \
-            \where contype = 'f' and confrelid = 'public.participantes'::regclass"
+            \where contype = 'f' and confdeltype <> 'c' and confrelid = 'public.participantes'::regclass"
 
       constraints `shouldSatisfy` (not . null)
       filter (isNothing . usoDeParticipante) constraints `shouldBe` []
@@ -174,7 +175,7 @@ spec = do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
 
-      result <- runDb $ editarParticipante grupo.id participante.id "Juan Pérez" Nothing
+      result <- runDb $ editarParticipante sinActor grupo.id participante.id "Juan Pérez" Nothing
 
       fmap (.nombre) result `shouldBe` Right "Juan Pérez"
       Just despues <- runDb $ fetchGrupo grupo.id
@@ -184,11 +185,11 @@ spec = do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
 
-      _ <- runDb $ editarParticipante grupo.id participante.id "Juan" (Just "Alias: juan.mp")
+      _ <- runDb $ editarParticipante sinActor grupo.id participante.id "Juan" (Just "Alias: juan.mp")
       Just conDatos <- runDb $ fetchGrupo grupo.id
       (conDatos.participantes & fmap (.datosDeCobro)) `shouldBe` [Just "Alias: juan.mp"]
 
-      _ <- runDb $ editarParticipante grupo.id participante.id "Juan" Nothing
+      _ <- runDb $ editarParticipante sinActor grupo.id participante.id "Juan" Nothing
       Just sinDatos <- runDb $ fetchGrupo grupo.id
       (sinDatos.participantes & fmap (.datosDeCobro)) `shouldBe` [Nothing]
 
@@ -204,16 +205,16 @@ spec = do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
 
-      result <- runDb $ editarParticipante grupo.id participante.id "Juan" Nothing
+      result <- runDb $ editarParticipante sinActor grupo.id participante.id "Juan" Nothing
 
       fmap (.nombre) result `shouldBe` Right "Juan"
 
     it "no deja usar el nombre de otro participante del grupo" $ \(RunDb runDb) -> do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
-      _ <- runDb $ addParticipante grupo.id "Ana"
+      _ <- runDb $ addParticipante sinActor grupo.id "Ana"
 
-      result <- runDb $ editarParticipante grupo.id participante.id "Ana" Nothing
+      result <- runDb $ editarParticipante sinActor grupo.id participante.id "Ana" Nothing
 
       fmap (.nombre) result `shouldBe` Left NameAlreadyTaken
 
@@ -222,7 +223,7 @@ spec = do
       otroGrupo <- runDb $ createGrupo "Otro" "Ana"
       participante <- unicoParticipante grupo
 
-      result <- runDb $ editarParticipante otroGrupo.id participante.id "Pepe" Nothing
+      result <- runDb $ editarParticipante sinActor otroGrupo.id participante.id "Pepe" Nothing
 
       fmap (.nombre) result `shouldBe` Left ParticipanteNotFound
 
@@ -230,7 +231,7 @@ spec = do
       grupo <- runDb $ createGrupo "Grupo" "Juan"
       participante <- unicoParticipante grupo
 
-      result <- runDb $ editarParticipante grupo.id participante.id "" Nothing
+      result <- runDb $ editarParticipante sinActor grupo.id participante.id "" Nothing
 
       fmap (.nombre) result `shouldBe` Left EmptyName
 
@@ -268,8 +269,8 @@ spec = do
         (grupo, yo, otro) <- grupoConDos user "Viaje"
         dolaresSonPesos grupo.id 1 1000
         -- Me deben 100 pesos y debo 10 dólares, que son 10.000 pesos.
-        _ <- savePago grupo.id (gasto ARS yo [(otro, 100)])
-        _ <- savePago grupo.id (gasto USD otro [(yo, 10)])
+        _ <- savePago sinActor grupo.id (gasto ARS yo [(otro, 100)])
+        _ <- savePago sinActor grupo.id (gasto USD otro [(yo, 10)])
         estadoEnLaHome user
 
       estado
@@ -279,8 +280,8 @@ spec = do
       user <- runDb $ createUser "yo@example.com" "Yo"
       estado <- runDb $ do
         (grupo, yo, otro) <- grupoConDos user "Viaje"
-        _ <- savePago grupo.id (gasto ARS yo [(otro, 100)])
-        _ <- savePago grupo.id (gasto USD otro [(yo, 10)])
+        _ <- savePago sinActor grupo.id (gasto ARS yo [(otro, 100)])
+        _ <- savePago sinActor grupo.id (gasto USD otro [(yo, 10)])
         estadoEnLaHome user
 
       estado
@@ -296,9 +297,9 @@ spec = do
       estado <- runDb $ do
         (grupo, yo, otro) <- grupoConDos user "Viaje"
         dolaresSonPesos grupo.id 1 1000
-        _ <- savePago grupo.id (gasto ARS yo [(otro, 100)])
-        _ <- savePago grupo.id (gasto USD otro [(yo, 10)])
-        _ <- savePago grupo.id (gasto EUR yo [(otro, 5)])
+        _ <- savePago sinActor grupo.id (gasto ARS yo [(otro, 100)])
+        _ <- savePago sinActor grupo.id (gasto USD otro [(yo, 10)])
+        _ <- savePago sinActor grupo.id (gasto EUR yo [(otro, 5)])
         estadoEnLaHome user
 
       estado
@@ -321,7 +322,7 @@ spec = do
         consumidores <- forM [("b@example.com", "b"), ("c@example.com", "c"), ("d@example.com", "d")] $ \(email, nombre) -> do
           user <- createUser email nombre
           participante <-
-            addParticipante grupo.id nombre >>= \case
+            addParticipante sinActor grupo.id nombre >>= \case
               Right p -> pure p
               Left e -> panic (show e)
           claimParticipante grupo.id participante.id user.id >>= \case
@@ -332,7 +333,7 @@ spec = do
               [p] -> ParticipanteId p.id
               _ -> panic "expected exactly one participante"
         _ <-
-          savePago grupo.id $
+          savePago sinActor grupo.id $
             gasto USD elQuePaga $
               zip (fmap snd consumidores) [mkMonto 2 2, mkMonto 2 2, mkMonto 2 96]
         forM (pagador : fmap fst consumidores) estadoEnLaHome
@@ -355,10 +356,10 @@ spec = do
       (abierto, congelado) <- runDb $ do
         (grupo, yo, otro) <- grupoConDos user "Viaje"
         dolaresSonPesos grupo.id 1 1000
-        _ <- savePago grupo.id (gasto ARS yo [(otro, 100)])
-        _ <- savePago grupo.id (gasto USD otro [(yo, 10)])
+        _ <- savePago sinActor grupo.id (gasto ARS yo [(otro, 100)])
+        _ <- savePago sinActor grupo.id (gasto USD otro [(yo, 10)])
         abierto <- estadoEnLaHome user
-        congelarGrupo grupo.id >>= \case
+        congelarGrupo sinActor grupo.id >>= \case
           Right _ -> pure ()
           Left e -> panic (show e)
         congelado <- estadoEnLaHome user
@@ -400,7 +401,7 @@ grupoConDos user nombre = do
     [p] -> pure $ ParticipanteId p.id
     _ -> panic "expected exactly one participante"
   otro <-
-    addParticipante grupo.id "otro" >>= \case
+    addParticipante sinActor grupo.id "otro" >>= \case
       Right p -> pure $ ParticipanteId p.id
       Left e -> panic (show e)
   pure (grupo, yo, otro)
@@ -409,14 +410,14 @@ grupoConDos user nombre = do
 grupoAbierto :: User -> Text -> Pg ()
 grupoAbierto user nombre = do
   (grupo, yo, otro) <- grupoConDos user nombre
-  void $ savePago grupo.id (pagoEntre yo otro)
+  void $ savePago sinActor grupo.id (pagoEntre yo otro)
 
 -- | Como 'grupoAbierto', pero congelado: al usuario le queda 100 por cobrar.
 grupoCongelado :: User -> Text -> Pg ()
 grupoCongelado user nombre = do
   (grupo, yo, otro) <- grupoConDos user nombre
-  void $ savePago grupo.id (pagoEntre yo otro)
-  congelarGrupo grupo.id >>= \case
+  void $ savePago sinActor grupo.id (pagoEntre yo otro)
+  congelarGrupo sinActor grupo.id >>= \case
     Right _ -> pure ()
     Left e -> panic (show e)
 
@@ -456,6 +457,7 @@ dolaresSonPesos :: ULID -> Monto -> Monto -> Pg ()
 dolaresSonPesos grupoId dolares pesos =
   void $
     guardarTasasDeCambio
+      sinActor
       grupoId
       ARS
       [TasaDeCambio{id = nullUlid, unaMoneda = USD, otraMoneda = ARS, unMonto = dolares, otroMonto = pesos}]

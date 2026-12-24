@@ -1,0 +1,21 @@
+[
+  {
+    "id": "01MAGD7RF6CGF00T1WHXTRMRT7",
+    "fecha": "2026-12-20",
+    "monto": 100000,
+    "moneda": "ARS",
+    "nombre": "Pago duplicado",
+    "pagadoYConsumido": [
+      {
+        "pagado": 0,
+        "consumido": 50000,
+        "participante": "01MAGD7R7BQSC7120238VVE19N"
+      },
+      {
+        "pagado": 100000,
+        "consumido": 50000,
+        "participante": "01MAGD7R9QSQ8BBDG64PED4KH7"
+      }
+    ]
+  }
+]

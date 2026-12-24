@@ -1,0 +1,4 @@
+-- db.write
+SELECT "t0"."congelado_at" AS "res0" FROM "grupos" AS "t0" WHERE ("t0"."id") = ('01KDVDNA000000000000000001');
+DELETE FROM "transferencias" AS "delete_target" WHERE (("delete_target"."id") = ('01KDVDNA00000000000000000P')) AND (("delete_target"."grupo__id") = ('01KDVDNA000000000000000001')) RETURNING "id", "grupo__id", "participante_from__id", "participante_to__id", "monto_en_unidades_minimas", "moneda", "saldada_at";
+INSERT INTO "eventos_grupo"("id", "grupo__id", "tipo", "entidades", "actor_user_id", "actor_participante_id", "payload", "ocurrido_at") VALUES ('01KDVDNA00000000000000000R', '01KDVDNA000000000000000001', 'transferencia.borrada.v1', ARRAY['01KDVDNA00000000000000000P'], null, '01KDVDNA000000000000000002', '{"from":"01KDVDNA000000000000000004","id":"01KDVDNA00000000000000000P","moneda":"ARS","monto":5000,"to":"01KDVDNA000000000000000002"}'::jsonb, '2026-01-01 00:00:07Z');

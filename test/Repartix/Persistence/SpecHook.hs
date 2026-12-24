@@ -39,5 +39,5 @@ withTestDbConn action = \(telemetry, conn) -> do
   _ <- Pg.execute_ conn "BEGIN"
   -- Sin abrir transacción: la de verdad es el BEGIN/ROLLBACK de acá afuera, que es
   -- lo que hace que un test no le deje nada escrito al siguiente.
-  (action $ RunDb $ Persistence.correrEnLaTransaccionDeAfuera telemetry conn)
+  (action $ RunDb $ Persistence.correrEnLaTransaccionDeAfuera (Persistence.contextoPg telemetry) conn)
     `finally` Pg.execute_ conn "ROLLBACK"

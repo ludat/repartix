@@ -1,0 +1,4 @@
+-- db.write
+INSERT INTO "grupos"("id", "nombre", "moneda_por_defecto", "congelado_at") VALUES ('01KDVDNA00000000000000000P', 'Otro viaje', 'ARS', null);
+INSERT INTO "participantes"("id", "grupo__id", "nombre", "user__id", "datos_de_cobro") VALUES ('01KDVDNA00000000000000000Q', '01KDVDNA00000000000000000P', 'Ana', '01KDVDNA000000000000000000', null);
+INSERT INTO "eventos_grupo"("id", "grupo__id", "tipo", "entidades", "actor_user_id", "actor_participante_id", "payload", "ocurrido_at") VALUES ('01KDVDNA00000000000000000R', '01KDVDNA00000000000000000P', 'grupo.creado.v1', ARRAY['01KDVDNA00000000000000000P'], '01KDVDNA000000000000000000', '01KDVDNA00000000000000000Q', '{"monedaPorDefecto":"ARS","nombre":"Otro viaje","participantes":[{"participante":{"id":"01KDVDNA00000000000000000Q","nombre":"Ana"},"userId":"01KDVDNA000000000000000000"}]}'::jsonb, '2026-01-01 00:00:05Z');

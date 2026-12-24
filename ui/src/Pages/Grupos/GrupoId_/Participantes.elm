@@ -22,6 +22,7 @@ import Route exposing (Route)
 import Shared
 import Shared.Msg
 import Task
+import Utils.Ancla as Ancla
 import Utils.Form exposing (CustomFormError, anyString, isDataModifyingEvent, textInput)
 import Utils.Http exposing (viewHttpError)
 import Utils.Telemetry as Telemetry
@@ -33,12 +34,13 @@ import View exposing (View)
 page : Shared.Model -> Route { grupoId : String } -> Page Model Msg
 page shared route =
     Page.new
-        { init = \() -> init shared.store route.params.grupoId
-        , update = update shared.store
+        { init = \() -> init shared.store route.params.grupoId route.hash
+        , update = update (Shared.participantePropio shared route.params.grupoId) shared.store
         , subscriptions = subscriptions
-        , view = view shared.store shared.currentUser
+        , view = view shared.store shared.currentUser route.hash
         }
         |> Page.withLayout (\_ -> Layouts.Default_Grupo {})
+        |> Page.withOnHashChanged (\{ to } -> IrAlAncla to)
 
 
 type alias Model =
@@ -79,6 +81,7 @@ type alias Edicion =
 
 type Msg
     = NoOp
+    | IrAlAncla (Maybe String)
     | PedirConfirmacion Accion Participante
     | CancelarConfirmacion
     | Confirmar
@@ -94,8 +97,8 @@ type Msg
     | UnclaimParticipante ULID
 
 
-init : Store -> ULID -> ( Model, Effect Msg )
-init store grupoId =
+init : Store -> ULID -> Maybe String -> ( Model, Effect Msg )
+init store grupoId ancla =
     ( { grupoId = grupoId
       , participanteForm = Form.initial [] validateParticipante
       , edicion = Nothing
@@ -103,6 +106,7 @@ init store grupoId =
       }
     , Effect.batch
         [ Store.ensureGrupo grupoId store
+        , Effect.sendCmd (Ancla.irA NoOp ancla)
         , Effect.setUnsavedChangesWarning False
         ]
     )
@@ -128,12 +132,17 @@ validateEdicion =
 -- UPDATE
 
 
-update : Store -> Msg -> Model -> ( Model, Effect Msg )
-update store msg model =
+update : Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio store msg model =
     case msg of
         NoOp ->
             ( model
             , Effect.none
+            )
+
+        IrAlAncla ancla ->
+            ( model
+            , Effect.sendCmd (Ancla.irA NoOp ancla)
             )
 
         PedirConfirmacion accion p ->
@@ -145,7 +154,8 @@ update store msg model =
         Confirmar ->
             case model.confirmacion of
                 Just { accion, participante } ->
-                    update store
+                    update participantePropio
+                        store
                         (case accion of
                             Borrar ->
                                 DeleteParticipante participante.id
@@ -185,7 +195,7 @@ update store msg model =
         EdicionForm Form.Submit ->
             case model.edicion of
                 Just edicion ->
-                    guardarEdicion edicion model
+                    guardarEdicion participantePropio edicion model
 
                 Nothing ->
                     ( model, Effect.none )
@@ -236,7 +246,8 @@ update store msg model =
                         | participanteForm = Form.update validateParticipante Form.Submit model.participanteForm
                       }
                     , Effect.sendCmd <|
-                        Api.postGrupoByIdParticipantes id
+                        Api.postGrupoByIdParticipantes participantePropio
+                            id
                             participanteParams
                             GotAddedParticipanteResponse
                     )
@@ -278,7 +289,7 @@ update store msg model =
             ( model
             , Effect.batch
                 [ Effect.sendCmd <|
-                    Api.deleteGrupoByIdParticipantesByParticipanteId
+                    Api.deleteGrupoByIdParticipantesByParticipanteId participantePropio
                         model.grupoId
                         participanteId
                         DeleteParticipanteResponse
@@ -309,8 +320,8 @@ update store msg model =
             )
 
 
-guardarEdicion : Edicion -> Model -> ( Model, Effect Msg )
-guardarEdicion edicion model =
+guardarEdicion : Maybe ULID -> Edicion -> Model -> ( Model, Effect Msg )
+guardarEdicion participantePropio edicion model =
     let
         enviada =
             { edicion | form = Form.update validateEdicion Form.Submit edicion.form }
@@ -319,7 +330,8 @@ guardarEdicion edicion model =
         ( False, Just params ) ->
             ( { model | edicion = Just { enviada | guardado = Loading } }
             , Effect.sendCmd <|
-                Api.putGrupoByIdParticipantesByParticipanteId model.grupoId
+                Api.putGrupoByIdParticipantesByParticipanteId participantePropio
+                    model.grupoId
                     edicion.participanteId
                     params
                     GotEdicion
@@ -349,8 +361,8 @@ subscriptions _ =
     Sub.none
 
 
-view : Store -> WebData User -> Model -> View Msg
-view store currentUser model =
+view : Store -> WebData User -> Maybe String -> Model -> View Msg
+view store currentUser hash model =
     case store |> Store.getGrupo model.grupoId of
         NotAsked ->
             { title = "Cargando"
@@ -410,7 +422,7 @@ view store currentUser model =
                                 [ div [ class "card-header" ] [ text "Participantes" ]
                                 , Bs.listGroup [ class "list-group-flush" ]
                                     (grupo.participantes
-                                        |> List.map (viewParticipanteItem currentUser ownsOne)
+                                        |> List.map (viewParticipanteItem currentUser ownsOne hash)
                                     )
                                 ]
                             , Html.form
@@ -569,9 +581,13 @@ it, and a "⋮" menu with its actions (claim/unclaim for logged-in users, edit,
 delete). `ownsOne` is whether the logged-in user already owns a participante in
 the grupo.
 -}
-viewParticipanteItem : WebData User -> Bool -> Participante -> Html Msg
-viewParticipanteItem currentUser ownsOne p =
-    Bs.listGroupItem [ class "d-flex justify-content-between align-items-center gap-2" ]
+viewParticipanteItem : WebData User -> Bool -> Maybe String -> Participante -> Html Msg
+viewParticipanteItem currentUser ownsOne hash p =
+    Bs.listGroupItem
+        [ class "d-flex justify-content-between align-items-center gap-2"
+        , id (anclaDeParticipante p.id)
+        , classList [ ( "list-group-item-primary", hash == Just (anclaDeParticipante p.id) ) ]
+        ]
         [ div [ class "d-flex flex-column" ]
             [ span [] [ text p.nombre ]
             , viewOwnerLine currentUser p
@@ -709,3 +725,8 @@ viewNombreField nombreField =
         [ label [ for nombreField.path, class "form-label" ] [ text "Nombre" ]
         , textInput [ id nombreField.path, Attr.placeholder "Juan" ] nombreField
         ]
+
+
+anclaDeParticipante : String -> String
+anclaDeParticipante participanteId =
+    "participante-" ++ participanteId

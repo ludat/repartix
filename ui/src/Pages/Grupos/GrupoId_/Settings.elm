@@ -40,7 +40,7 @@ page : Shared.Model -> Route { grupoId : String } -> Page Model Msg
 page shared route =
     Page.new
         { init = \() -> init shared.store route.params.grupoId
-        , update = update shared.store
+        , update = update (Shared.participantePropio shared route.params.grupoId) shared.store
         , subscriptions = subscriptions
         , view = view shared.origin shared.currentUser (Shared.preferenciasDeGrupo shared route.params.grupoId) shared.store
         }
@@ -119,8 +119,8 @@ seedAjustesForm grupo =
         validateUpdateGrupoParams
 
 
-update : Store -> Msg -> Model -> ( Model, Effect Msg )
-update store msg model =
+update : Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio store msg model =
     case msg of
         ElegirParticipantePreferido participanteId ->
             ( model
@@ -162,7 +162,7 @@ update store msg model =
                         Just params ->
                             ( enviado
                             , Effect.sendCmd <|
-                                Api.putGrupoById model.grupoId params UpdateGrupoResponse
+                                Api.putGrupoById participantePropio model.grupoId params UpdateGrupoResponse
                             )
 
                         Nothing ->
@@ -204,7 +204,8 @@ update store msg model =
                 Just grupo ->
                     ( { model | moneda = EsperandoConfirmacion moneda }
                     , Effect.sendCmd <|
-                        Api.putGrupoById model.grupoId
+                        Api.putGrupoById participantePropio
+                            model.grupoId
                             { nombre = grupo.nombre, monedaPorDefecto = moneda }
                             MonedaGuardada
                     )
@@ -234,7 +235,7 @@ update store msg model =
                         Just tasas ->
                             ( enviado
                             , Effect.sendCmd <|
-                                Api.putGrupoByIdTasasdecambioByMoneda model.grupoId grupo.monedaPorDefecto tasas TasasGuardadas
+                                Api.putGrupoByIdTasasdecambioByMoneda participantePropio model.grupoId grupo.monedaPorDefecto tasas TasasGuardadas
                             )
 
                         Nothing ->

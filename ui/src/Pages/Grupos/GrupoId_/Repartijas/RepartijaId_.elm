@@ -26,6 +26,7 @@ import Route exposing (Route)
 import Set exposing (Set)
 import Shared
 import Shared.Msg
+import Utils.Ancla as Ancla
 import Utils.Form exposing (CustomFormError, anyString, isDataModifyingEvent, textInput)
 import Utils.Http exposing (viewHttpError)
 import Utils.Telemetry as Telemetry
@@ -37,16 +38,18 @@ import View exposing (View)
 page : Shared.Model -> Route { grupoId : String, repartijaId : String } -> Page Model Msg
 page shared route =
     Page.new
-        { init = \() -> init route.params.grupoId route.params.repartijaId shared.store
-        , update = update (Shared.currentParticipante shared route.params.grupoId) shared.store
+        { init = \() -> init route.params.grupoId route.params.repartijaId route.hash shared.store
+        , update = update (Shared.participantePropio shared route.params.grupoId) (Shared.currentParticipante shared route.params.grupoId) shared.store
         , subscriptions = subscriptions
         , view =
             view (Shared.currentParticipante shared route.params.grupoId)
                 { introDismissed = shared.repartijaIntroDismissed
+                , hash = route.hash
                 }
                 shared.store
         }
         |> Page.withLayout (\_ -> Layouts.Default_Grupo {})
+        |> Page.withOnHashChanged (\{ to } -> IrAlAncla to)
 
 
 
@@ -128,8 +131,8 @@ type OrigenAyuda
     | DesdeTotales
 
 
-init : ULID -> ULID -> Store -> ( Model, Effect Msg )
-init grupoId repartijaId store =
+init : ULID -> ULID -> Maybe String -> Store -> ( Model, Effect Msg )
+init grupoId repartijaId ancla store =
     ( { grupoId = grupoId
       , repartijaId = repartijaId
       , pendingItemOperation = Nothing
@@ -146,6 +149,7 @@ init grupoId repartijaId store =
     , Effect.batch
         [ Store.ensureGrupo grupoId store
         , Store.refreshRepartija repartijaId
+        , Effect.sendCmd (Ancla.irA NoOp ancla)
         , Effect.setUnsavedChangesWarning False
         ]
     )
@@ -157,6 +161,7 @@ init grupoId repartijaId store =
 
 type Msg
     = NoOp
+    | IrAlAncla (Maybe String)
     | OpenRepartirModal RepartijaItem
     | CloseRepartirModal
     | AbrirDetalleDeItem RepartijaItem
@@ -188,12 +193,17 @@ type Msg
     | AccionRespondida AccionEnCurso (WebData ResultadoAccionDeRepartija)
 
 
-update : Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
-update maybeParticipanteId store msg model =
+update : Maybe ULID -> Maybe ULID -> Store -> Msg -> Model -> ( Model, Effect Msg )
+update participantePropio maybeParticipanteId store msg model =
     case msg of
         NoOp ->
             ( model
             , Effect.none
+            )
+
+        IrAlAncla ancla ->
+            ( model
+            , Effect.sendCmd (Ancla.irA NoOp ancla)
             )
 
         OpenRepartirModal item ->
@@ -385,7 +395,8 @@ update maybeParticipanteId store msg model =
                     if puedeConfirmar accion then
                         ( { model | accionEnCurso = Just { accion | confirmacion = Loading } }
                         , Effect.sendCmd <|
-                            Api.postRepartijasByRepartijaIdAcciones model.repartijaId
+                            Api.postRepartijasByRepartijaIdAcciones participantePropio
+                                model.repartijaId
                                 pedida
                                 (RemoteData.fromResult >> AccionRespondida accion)
                         )
@@ -549,7 +560,8 @@ update maybeParticipanteId store msg model =
                                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                                     , if newCantidad > 0 then
                                         Effect.sendCmd <|
-                                            Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                                            Api.putRepartijasByRepartijaIdClaims participantePropio
+                                                model.repartijaId
                                                 { id = emptyUlid
                                                 , participante = participanteId
                                                 , itemId = item.id
@@ -559,7 +571,8 @@ update maybeParticipanteId store msg model =
 
                                       else
                                         Effect.sendCmd <|
-                                            Api.deleteRepartijasClaimsByClaimId oldClaim.id
+                                            Api.deleteRepartijasClaimsByClaimId participantePropio
+                                                oldClaim.id
                                                 (RemoteData.fromResult >> RepartijaClaimResponded)
                                     )
 
@@ -567,7 +580,8 @@ update maybeParticipanteId store msg model =
                                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                                     , if deltaCantidad > 0 then
                                         Effect.sendCmd <|
-                                            Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                                            Api.putRepartijasByRepartijaIdClaims participantePropio
+                                                model.repartijaId
                                                 { id = emptyUlid
                                                 , participante = participanteId
                                                 , itemId = item.id
@@ -590,7 +604,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( { model | pendingItemOperation = Just item.id, repartirModalItem = Nothing }
                     , Effect.sendCmd <|
-                        Api.putRepartijasByRepartijaIdClaims model.repartijaId
+                        Api.putRepartijasByRepartijaIdClaims participantePropio
+                            model.repartijaId
                             { id = emptyUlid
                             , participante = participanteId
                             , itemId = item.id
@@ -607,7 +622,8 @@ update maybeParticipanteId store msg model =
                 Just _ ->
                     ( { model | pendingItemOperation = Just item.itemId }
                     , Effect.sendCmd <|
-                        Api.deleteRepartijasClaimsByClaimId item.id
+                        Api.deleteRepartijasClaimsByClaimId participantePropio
+                            item.id
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )
 
@@ -619,7 +635,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( model
                     , Effect.sendCmd <|
-                        Api.putRepartijasByRepartijaIdNoconsumieronByParticipanteId model.repartijaId
+                        Api.putRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
+                            model.repartijaId
                             participanteId
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )
@@ -632,7 +649,8 @@ update maybeParticipanteId store msg model =
                 Just participanteId ->
                     ( model
                     , Effect.sendCmd <|
-                        Api.deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId model.repartijaId
+                        Api.deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
+                            model.repartijaId
                             participanteId
                             (RemoteData.fromResult >> RepartijaClaimResponded)
                     )
@@ -874,8 +892,8 @@ subscriptions _ =
 -- VIEW
 
 
-view : Maybe ULID -> { introDismissed : Bool } -> Store -> Model -> View Msg
-view userId { introDismissed } store model =
+view : Maybe ULID -> { introDismissed : Bool, hash : Maybe String } -> Store -> Model -> View Msg
+view userId { introDismissed, hash } store model =
     case ( Store.getRepartija model.repartijaId store, Store.getGrupo model.grupoId store ) of
         ( Success repartijaPage, Success grupo ) ->
             let
@@ -903,7 +921,7 @@ view userId { introDismissed } store model =
                                 ]
                             , div [ Attr.id "repartija-participantes-mobile", class "d-lg-none mb-3" ] [ viewParticipantes model grupo repartija ]
                             , div [ Attr.id "repartija-items-header" ] [ viewItemsHeader userId grupo model.filtros ]
-                            , div [ Attr.id "repartija-items" ] [ viewItems model userId grupo detalle repartija ]
+                            , div [ Attr.id "repartija-items" ] [ viewItems model hash userId grupo detalle repartija ]
                             , button
                                 [ type_ "button"
                                 , class "btn btn-outline-secondary d-inline-flex align-items-center gap-2 mb-3"
@@ -1399,8 +1417,8 @@ cumpleFiltros userId filtros repartija deItem =
         && cumple (filtros.porParticipante /= Nothing) filtros.porParticipante
 
 
-viewItems : Model -> Maybe ULID -> GrupoLike g -> DetalleRepartija -> Repartija -> Html Msg
-viewItems model userId grupo detalle repartija =
+viewItems : Model -> Maybe String -> Maybe ULID -> GrupoLike g -> DetalleRepartija -> Repartija -> Html Msg
+viewItems model hash userId grupo detalle repartija =
     case List.filter (cumpleFiltros userId model.filtros repartija) detalle.porItem of
         [] ->
             p [ class "text-muted text-center py-4" ]
@@ -1414,7 +1432,7 @@ viewItems model userId grupo detalle repartija =
         items ->
             div []
                 (items
-                    |> List.map (viewItemCard model userId grupo detalle repartija)
+                    |> List.map (viewItemCard model hash userId grupo detalle repartija)
                 )
 
 
@@ -1427,8 +1445,8 @@ unidades n =
         String.fromInt n ++ " unidades"
 
 
-viewItemCard : Model -> Maybe ULID -> GrupoLike g -> DetalleRepartija -> Repartija -> DetalleDeItem -> Html Msg
-viewItemCard model userId grupo detalle repartija deItem =
+viewItemCard : Model -> Maybe String -> Maybe ULID -> GrupoLike g -> DetalleRepartija -> Repartija -> DetalleDeItem -> Html Msg
+viewItemCard model hash userId grupo detalle repartija deItem =
     let
         item =
             deItem.item
@@ -1547,6 +1565,8 @@ viewItemCard model userId grupo detalle repartija deItem =
     in
     div
         (class "card mb-3"
+            :: Attr.id (anclaDeItem item.id)
+            :: Attr.classList [ ( "border-primary border-2", hash == Just (anclaDeItem item.id) ) ]
             :: (case userClaim of
                     -- Un tinte azul apenas visible marca los items que reclamaste.
                     Just _ ->
@@ -2695,3 +2715,8 @@ viewAyudaModal ayuda =
         , footer =
             [ Bs.btn Bs.Transparent [ Telemetry.click "repartija.help_close", onClick CerrarAyuda ] [ text "Cerrar" ] ]
         }
+
+
+anclaDeItem : ULID -> String
+anclaDeItem itemId =
+    "item-" ++ itemId

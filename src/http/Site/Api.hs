@@ -15,7 +15,12 @@ import Protolude
 import Servant
 
 import Repartix
+import Repartix.Evento (Novedades, PaginaDeEventos)
 import Site.Auth (Session)
+
+type SesionOpcional = AuthProtect (Maybe User)
+
+type ParticipanteDeclarado = Header "X-Participante" ULID
 
 type HXTrigger = Header "HX-Trigger" Text
 
@@ -35,14 +40,20 @@ data Api routes
       routes :- "grupos" :> "nombres" :> QueryParams "id" ULID :> Get '[JSON] [GrupoConNombre]
   , _routeGrupoGetNetos ::
       routes :- "grupo" :> Capture "id" ULID :> "resumen" :> Get '[JSON] ResumenGrupo
+  , _routeGrupoEventosGet ::
+      routes :- "grupo" :> Capture "id" ULID :> "eventos" :> QueryParam "antesDe" ULID :> Get '[JSON] PaginaDeEventos
+  , _routeGrupoNovedadesGet ::
+      routes :- "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> "novedades" :> Get '[JSON] Novedades
+  , _routeGrupoEventosVistosPut ::
+      routes :- "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> "visto" :> ReqBody '[JSON] ULID :> Put '[JSON] Novedades
   , _routeGrupoUpdate ::
-      routes :- "grupo" :> Capture "id" ULID :> ReqBody '[JSON] UpdateGrupoParams :> Put '[JSON] Grupo
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> ReqBody '[JSON] UpdateGrupoParams :> Put '[JSON] Grupo
   , _routeGrupoParticipanteAdd ::
-      routes :- "grupo" :> Capture "id" ULID :> "participantes" :> ReqBody '[JSON] ParticipanteAddParams :> Post '[JSON] Participante
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "participantes" :> ReqBody '[JSON] ParticipanteAddParams :> Post '[JSON] Participante
   , _routeGrupoParticipanteUpdate ::
-      routes :- "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> ReqBody '[JSON] ParticipanteUpdateParams :> Put '[JSON] Participante
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> ReqBody '[JSON] ParticipanteUpdateParams :> Put '[JSON] Participante
   , _routePagoPost ::
-      routes :- "grupo" :> Capture "id" ULID :> "pagos" :> ReqBody '[JSON] Pago :> Post '[JSON] Pago
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "pagos" :> ReqBody '[JSON] Pago :> Post '[JSON] Pago
   , _routePagosGet ::
       routes :- "grupo" :> Capture "id" ULID :> "pagos" :> Get '[JSON] [ShallowPago]
   , -- Aparte de la lista porque es lo único que depende de quién mira: cambiar
@@ -60,24 +71,24 @@ data Api routes
   , _routePagoResumenPost ::
       routes :- "pagos" :> "resumen" :> ReqBody '[JSON] Pago :> Post '[JSON] ResumenPago
   , _routeGrupoParticipanteDelete ::
-      routes :- "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> Delete '[JSON] DeleteParticipanteResult
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "participantes" :> Capture "participanteId" ULID :> Delete '[JSON] DeleteParticipanteResult
   , _routeGrupoPagoDelete ::
-      routes :- "grupo" :> Capture "id" ULID :> "pagos" :> Capture "pagoId" ULID :> Delete '[JSON] ULID
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "pagos" :> Capture "pagoId" ULID :> Delete '[JSON] ULID
   , _routePagoUpdate ::
-      routes :- "grupo" :> Capture "id" ULID :> "pagos" :> Capture "pagoId" ULID :> ReqBody '[JSON] Pago :> Put '[JSON] Pago
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "pagos" :> Capture "pagoId" ULID :> ReqBody '[JSON] Pago :> Put '[JSON] Pago
   , -- Repartija
     -- , _routeRepartijaPost ::
     --   routes :- "grupo" :> Capture "id" ULID :> "repartijas" :> ReqBody '[JSON] Repartija :> Post '[JSON] Repartija
     _routeRepartijaGet ::
       routes :- "repartijas" :> Capture "repartijaId" ULID :> Get '[JSON] RepartijaForFrontend
   , _routeRepartijaClaimPut ::
-      routes :- "repartijas" :> Capture "repartijaId" ULID :> ReqBody '[JSON] RepartijaClaim :> "claims" :> Put '[JSON] RepartijaForFrontend
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> Capture "repartijaId" ULID :> ReqBody '[JSON] RepartijaClaim :> "claims" :> Put '[JSON] RepartijaForFrontend
   , _routeRepartijaClaimDelete ::
-      routes :- "repartijas" :> "claims" :> Capture "claimId" ULID :> Delete '[JSON] RepartijaForFrontend
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> "claims" :> Capture "claimId" ULID :> Delete '[JSON] RepartijaForFrontend
   , _routeRepartijaNoConsumioPut ::
-      routes :- "repartijas" :> Capture "repartijaId" ULID :> "no-consumieron" :> Capture "participanteId" ULID :> Put '[JSON] RepartijaForFrontend
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> Capture "repartijaId" ULID :> "no-consumieron" :> Capture "participanteId" ULID :> Put '[JSON] RepartijaForFrontend
   , _routeRepartijaNoConsumioDelete ::
-      routes :- "repartijas" :> Capture "repartijaId" ULID :> "no-consumieron" :> Capture "participanteId" ULID :> Delete '[JSON] RepartijaForFrontend
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> Capture "repartijaId" ULID :> "no-consumieron" :> Capture "participanteId" ULID :> Delete '[JSON] RepartijaForFrontend
   , _routeRepartijaAccionPreview ::
       routes
         :- "repartijas"
@@ -87,7 +98,9 @@ data Api routes
           :> Post '[JSON] ResultadoPreviewDeAccion
   , _routeRepartijaAccion ::
       routes
-        :- "repartijas"
+        :- SesionOpcional
+          :> ParticipanteDeclarado
+          :> "repartijas"
           :> Capture "repartijaId" ULID
           :> "acciones"
           :> ReqBody '[JSON] AccionDeRepartija
@@ -95,24 +108,24 @@ data Api routes
   , -- , _routeRepartijaToPago ::
     --   routes :- "repartijas" :> Capture "repartijaId" ULID :> Post '[JSON] Text
     _routeGrupoFreeze ::
-      routes :- "grupo" :> Capture "id" ULID :> "freeze" :> Post '[JSON] Grupo
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "freeze" :> Post '[JSON] Grupo
   , _routeGrupoUnfreeze ::
-      routes :- "grupo" :> Capture "id" ULID :> "freeze" :> Delete '[JSON] Grupo
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "freeze" :> Delete '[JSON] Grupo
   , _routeGrupoTasasDeCambioPut ::
-      routes :- "grupo" :> Capture "id" ULID :> "tasas-de-cambio" :> Capture "moneda" Moneda :> ReqBody '[JSON] [TasaDeCambio] :> Put '[JSON] [TasaDeCambio]
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "tasas-de-cambio" :> Capture "moneda" Moneda :> ReqBody '[JSON] [TasaDeCambio] :> Put '[JSON] [TasaDeCambio]
   , -- Hechas y pendientes, en orden de creación.
     _routeTransferenciasGet ::
       routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> Get '[JSON] [Transferencia]
   , _routeTransferenciaSaldar ::
-      routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> "saldar" :> Post '[JSON] Transferencia
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> "saldar" :> Post '[JSON] Transferencia
   , _routeTransferenciaDesmarcar ::
-      routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> "saldar" :> Delete '[JSON] Transferencia
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> "saldar" :> Delete '[JSON] Transferencia
   , _routeTransferenciaPost ::
-      routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> ReqBody '[JSON] NuevaTransferenciaParams :> Post '[JSON] Transferencia
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "transferencias" :> ReqBody '[JSON] NuevaTransferenciaParams :> Post '[JSON] Transferencia
   , _routeTransferenciaUpdate ::
-      routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> ReqBody '[JSON] NuevaTransferenciaParams :> Put '[JSON] Transferencia
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> ReqBody '[JSON] NuevaTransferenciaParams :> Put '[JSON] Transferencia
   , _routeTransferenciaDelete ::
-      routes :- "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> Delete '[JSON] ULID
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "grupo" :> Capture "id" ULID :> "transferencias" :> Capture "transferenciaId" ULID :> Delete '[JSON] ULID
   , _routeReceiptImageParse ::
       routes :- "receipt" :> "parse-image" :> ReqBody '[JSON] ReceiptImageRequest :> Post '[JSON] ReceiptImageResponse
   , -- Auth. A single email-first flow: request a code, prove ownership by
@@ -241,10 +254,10 @@ data UpdateGrupoParams = UpdateGrupoParams
 -- | Las transferencias no viajan acá: tienen su propio endpoint, así que
 -- saldar una no obliga a volver a sumar los netos de todos los gastos.
 data ResumenGrupo
-  = GrupoAbierto ResumenAbierto
+  = ResumenDeGrupoAbierto ResumenAbierto
   | -- | Congelado ya no hay netos que mostrar: las deudas quedaron fijadas en
     -- las transferencias.
-    GrupoCongelado
+    ResumenDeGrupoCongelado
   deriving (Show, Eq, Generic)
 
 data ResumenAbierto = ResumenAbierto

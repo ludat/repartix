@@ -1,0 +1,13 @@
+[
+  {
+    "tasas": [
+      {
+        "unMonto": 145000,
+        "otroMonto": 100,
+        "unaMoneda": "ARS",
+        "otraMoneda": "USD"
+      }
+    ],
+    "moneda": "ARS"
+  }
+]

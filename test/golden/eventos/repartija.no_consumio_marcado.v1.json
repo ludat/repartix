@@ -1,0 +1,13 @@
+[
+  {
+    "pago": {
+      "id": "01KDVDNA00000000000000000E",
+      "moneda": "ARS",
+      "nombre": "Cena"
+    },
+    "repartija": "01KDVDNA00000000000000000K",
+    "participante": "01KDVDNA000000000000000004",
+    "pagadoYConsumido": [
+    ]
+  }
+]

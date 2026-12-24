@@ -16,9 +16,11 @@ import Protolude
 import System.IO
 import System.Posix (Handler (..), installHandler, sigTERM)
 
+import Repartix.FechaActual (fechaDelSistema)
 import Repartix.Persistence qualified as Persistence
 import Repartix.Receipts (ReceiptsReaderConfig (..))
 import Repartix.Telemetry (Telemetry, logAttr, logError, logInfo, logWarn, registerRuntimeMetrics, runLogging, withTelemetry)
+import Repartix.ULID (ulidDelSistema)
 import Site.Auth (mkSessionKey)
 import Site.Config (createConfig)
 import Site.Frontend (loadFrontendShell)
@@ -86,6 +88,9 @@ runBackendCon config telemetry = do
           , mailer = mailer
           , frontendShell = frontendShell
           , telemetry = telemetry
+          , fechaActual = fechaDelSistema
+          , nuevoULID = ulidDelSistema
+          , espiaDeQueries = Nothing
           }
 
   let shutdownHandler closeSocket =

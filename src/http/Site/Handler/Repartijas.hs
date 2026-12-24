@@ -20,12 +20,12 @@ import Repartix (
   ParticipanteId (..),
   RepartijaClaim (..),
   RepartijaForFrontend (..),
+  User,
   detalleRepartija,
  )
 import Repartix.AccionDeRepartija qualified as AccionDeRepartija
 import Repartix.Persistence
-import Repartix.ULID (ULID)
-import Repartix.ULID qualified as ULID
+import Repartix.ULID (MonadGenerarULID (..), ULID)
 import Site.Api (
   PedidoDePreviewDeAccion (..),
   PreviewDeAccion (..),
@@ -40,56 +40,41 @@ handleRepartijaGet repartijaId = do
   runBeamFastRead (fetchRepartija repartijaId)
     `orElseMay` throwJsonError err404 "Repartija no encontrada"
 
-handleRepartijaClaimPut :: ULID -> RepartijaClaim -> AppHandler RepartijaForFrontend
-handleRepartijaClaimPut repartijaId repartijaClaim =
+handleRepartijaClaimPut :: Maybe User -> Maybe ULID -> ULID -> RepartijaClaim -> AppHandler RepartijaForFrontend
+handleRepartijaClaimPut sesion declarado repartijaId repartijaClaim =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (saveRepartijaClaim repartijaId repartijaClaim)
+    ( enRepartijaEditable (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        saveRepartijaClaim (actorDe sesion declarado) ubicacion repartijaClaim
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
-handleRepartijaClaimDelete :: ULID -> AppHandler RepartijaForFrontend
-handleRepartijaClaimDelete claimId =
+handleRepartijaClaimDelete :: Maybe User -> Maybe ULID -> ULID -> AppHandler RepartijaForFrontend
+handleRepartijaClaimDelete sesion declarado claimId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromClaim claimId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId -> Just <$> withGrupoDescongelado grupoId (deleteRepartijaClaim claimId)
+    ( enRepartijaEditable (fetchUbicacionDeClaim claimId) $ \ubicacion ->
+        deleteRepartijaClaim (actorDe sesion declarado) ubicacion claimId
     )
     & orElseNoEncontradoONoEditable "Claim no encontrado"
 
-handleRepartijaNoConsumioPut :: ULID -> ULID -> AppHandler RepartijaForFrontend
-handleRepartijaNoConsumioPut repartijaId participanteId =
+handleRepartijaNoConsumioPut :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler RepartijaForFrontend
+handleRepartijaNoConsumioPut sesion declarado repartijaId participanteId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (marcarNoConsumio repartijaId (ParticipanteId participanteId))
+    ( enRepartijaEditable (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        marcarNoConsumio (actorDe sesion declarado) ubicacion (ParticipanteId participanteId)
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
-handleRepartijaNoConsumioDelete :: ULID -> ULID -> AppHandler RepartijaForFrontend
-handleRepartijaNoConsumioDelete repartijaId participanteId =
+handleRepartijaNoConsumioDelete :: Maybe User -> Maybe ULID -> ULID -> ULID -> AppHandler RepartijaForFrontend
+handleRepartijaNoConsumioDelete sesion declarado repartijaId participanteId =
   runBeamWrite
-    ( do
-        maybeGrupoId <- fetchGrupoIdFromRepartija repartijaId
-        case maybeGrupoId of
-          Nothing -> pure Nothing
-          Just grupoId ->
-            Just <$> withGrupoDescongelado grupoId (desmarcarNoConsumio repartijaId (ParticipanteId participanteId))
+    ( enRepartijaEditable (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        desmarcarNoConsumio (actorDe sesion declarado) ubicacion (ParticipanteId participanteId)
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
 
 handleRepartijaAccionPreview :: PedidoDePreviewDeAccion -> AppHandler ResultadoPreviewDeAccion
 handleRepartijaAccionPreview pedido = do
-  nuevoItemId <- liftIO ULID.getULID
+  nuevoItemId <- generarULID
   pure
     $ case AccionDeRepartija.aplicarAccionDeRepartija nuevoItemId pedido.accion pedido.repartija of
       Left motivo -> PreviewDeAccionRechazada motivo
@@ -97,18 +82,21 @@ handleRepartijaAccionPreview pedido = do
         PreviewDeAccionAceptada
           PreviewDeAccion{repartija = repartija, detalle = detalleRepartija repartija}
 
-handleRepartijaAccion :: ULID -> AccionDeRepartija -> AppHandler ResultadoAccionDeRepartija
-handleRepartijaAccion repartijaId accion =
+handleRepartijaAccion :: Maybe User -> Maybe ULID -> ULID -> AccionDeRepartija -> AppHandler ResultadoAccionDeRepartija
+handleRepartijaAccion sesion declarado repartijaId accion =
   runBeamWrite
-    ( do
-        maybeUbicacion <- fetchUbicacionDeRepartija repartijaId
-        case maybeUbicacion of
-          Nothing -> pure Nothing
-          Just ubicacion ->
-            Just <$> withGrupoDescongelado ubicacion.grupoId (aplicarAccionDeRepartija ubicacion accion)
+    ( enRepartijaEditable (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
+        aplicarAccionDeRepartija (actorDe sesion declarado) ubicacion accion
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
     <&> either AccionDeRepartijaRechazada AccionDeRepartijaAceptada
+
+enRepartijaEditable ::
+  Pg (Maybe UbicacionDeRepartija)
+  -> (UbicacionDeRepartija -> Pg a)
+  -> Pg (Maybe (Either GrupoNoEditable a))
+enRepartijaEditable ubicar accion =
+  ubicar >>= traverse (\ubicacion -> withGrupoDescongelado ubicacion.grupoId (accion ubicacion))
 
 orElseNoEncontradoONoEditable ::
   Text -> AppHandler (Maybe (Either GrupoNoEditable a)) -> AppHandler a

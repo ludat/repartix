@@ -1,4 +1,4 @@
-module Utils.Posix exposing (Posix, jsonDecPosix, jsonEncPosix, relativo, toString)
+module Utils.Posix exposing (Posix, completo, jsonDecPosix, jsonEncPosix, relativo, toString)
 
 import DateFormat
 import DateFormat.Language
@@ -47,7 +47,12 @@ exacta, que igual queda a mano en el `title`.
 -}
 relativo : Posix -> Posix -> String
 relativo ahora cuando =
-    DateFormat.Relative.relativeTimeWithOptions opcionesEnEspanol ahora cuando
+    DateFormat.Relative.relativeTimeWithOptions opcionesEnEspanol ahora (anteriorEntre ahora cuando)
+
+
+anteriorEntre : Posix -> Posix -> Posix
+anteriorEntre unInstante otroInstante =
+    Time.millisToPosix (min (Time.posixToMillis unInstante) (Time.posixToMillis otroInstante))
 
 
 opcionesEnEspanol : DateFormat.Relative.RelativeTimeOptions
@@ -93,3 +98,20 @@ opcionesEnEspanol =
     , inSomeMonths = \n -> dentroDe n "un mes" "meses"
     , inSomeYears = \n -> dentroDe n "un año" "años"
     }
+
+
+completo : Time.Zone -> Posix -> String
+completo =
+    DateFormat.format
+        [ DateFormat.dayOfMonthFixed
+        , DateFormat.text "/"
+        , DateFormat.monthFixed
+        , DateFormat.text "/"
+        , DateFormat.yearNumber
+        , DateFormat.text " "
+        , DateFormat.hourMilitaryFixed
+        , DateFormat.text ":"
+        , DateFormat.minuteFixed
+        , DateFormat.text ":"
+        , DateFormat.secondFixed
+        ]

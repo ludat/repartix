@@ -15,7 +15,7 @@ import Servant.Server.Generic
 
 import Repartix.Telemetry (logAttr, logError, runLogging)
 import Site.Api
-import Site.Auth (AuthContext, authHandler, sessionAuthHandler)
+import Site.Auth (AuthContext, authHandler, optionalAuthHandler, sessionAuthHandler)
 import Site.Handler.Auth
 import Site.Handler.Frontend (handleFrontend, handleInitialDataScript)
 import Site.Handler.Grupos
@@ -40,6 +40,9 @@ serverT =
         { _routeGrupoGet = handleShowGrupo
         , _routeGrupoPost = handleCreateGrupo
         , _routeGrupoGetNetos = handleGetNetos
+        , _routeGrupoEventosGet = handleGetEventos
+        , _routeGrupoNovedadesGet = handleGetNovedades
+        , _routeGrupoEventosVistosPut = handleMarcarVisto
         , _routeGrupoUpdate = handleUpdateGrupo
         , _routeGrupoParticipanteAdd = handleCreateParticipante
         , _routeGrupoParticipanteUpdate = handleUpdateParticipante
@@ -118,7 +121,7 @@ nt s x = do
       throwError err500
 
 authContext :: App -> Context AuthContext
-authContext appState = authHandler appState :. sessionAuthHandler appState :. EmptyContext
+authContext appState = authHandler appState :. sessionAuthHandler appState :. optionalAuthHandler appState :. EmptyContext
 
 app :: App -> Application
 app appState =
