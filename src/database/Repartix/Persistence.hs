@@ -1486,7 +1486,7 @@ noConsumieronDe repartijaId = do
 
 claimsDeItems :: [RepartijaItemId] -> Pg [M.RepartijaClaim]
 claimsDeItems itemIds = do
-  claims <- runSelectReturningList $ select $ do
+  claims <- runSelectReturningList $ select $ orderBy_ (asc_ . (.repartijaclaimId)) $ do
     claim <- all_ db.repartija_claims
     guard_ (claim.repartijaclaimRepartijaItem `in_` fmap (val_) itemIds)
     pure claim
