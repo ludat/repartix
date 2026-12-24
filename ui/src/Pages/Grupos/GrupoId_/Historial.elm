@@ -338,9 +338,9 @@ viewEvento zone ahora contexto nuevo evento =
         [ span
             [ class "text-nowrap"
             , Attr.style "min-width" "9.5rem"
-            , Attr.title (Posix.relativo ahora evento.ocurridoAt)
+            , Attr.title (Posix.completo zone evento.ocurridoAt)
             ]
-            [ text (Posix.corto zone evento.ocurridoAt) ]
+            [ text (Posix.relativo ahora evento.ocurridoAt) ]
         , span [ class "text-nowrap", Attr.style "min-width" "7.5rem" ] (viewActor contexto evento)
         , div [ class "flex-grow-1", Attr.style "min-width" "12rem" ]
             ((if nuevo then

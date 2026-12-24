@@ -1,4 +1,4 @@
-module Utils.Posix exposing (Posix, corto, jsonDecPosix, jsonEncPosix, relativo, toString)
+module Utils.Posix exposing (Posix, completo, jsonDecPosix, jsonEncPosix, relativo, toString)
 
 import DateFormat
 import DateFormat.Language
@@ -95,8 +95,8 @@ opcionesEnEspanol =
     }
 
 
-corto : Time.Zone -> Posix -> String
-corto =
+completo : Time.Zone -> Posix -> String
+completo =
     DateFormat.format
         [ DateFormat.dayOfMonthFixed
         , DateFormat.text "/"
@@ -107,4 +107,6 @@ corto =
         , DateFormat.hourMilitaryFixed
         , DateFormat.text ":"
         , DateFormat.minuteFixed
+        , DateFormat.text ":"
+        , DateFormat.secondFixed
         ]
