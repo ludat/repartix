@@ -1,7 +1,7 @@
 module Models.Opinion exposing (Opinion(..), icono, label, toString)
 
-{-| La respuesta a las encuestas de "¿mejor, igual o peor?" (el rediseño de la
-repartija, las novedades).
+{-| La respuesta a las encuestas de tres opciones: "¿mejor, igual o peor?" en las
+novedades, "¿bien, más o menos o mal?" en la repartija.
 -}
 
 

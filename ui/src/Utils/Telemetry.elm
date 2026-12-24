@@ -1,4 +1,4 @@
-module Utils.Telemetry exposing (Feedback, Severity, TelemetryEvent, changelogFeedback, click, codigoDeLoginRechazado, crearGrupo, feedbackGeneral, gastoEdicionAbandonada, preferenciasIlegibles, repartijaAccion, repartijaAyudaAbierta, repartijaDetalleDeItemAbierto, repartijaFiltro, repartijaParticipantesExpandidos, repartijaRediseno, repartijaRedisenoComentario, seccionVista, severityToString, trackDecodeErrors)
+module Utils.Telemetry exposing (Feedback, Severity, TelemetryEvent, changelogFeedback, click, codigoDeLoginRechazado, crearGrupo, feedbackGeneral, gastoEdicionAbandonada, preferenciasIlegibles, repartijaAccion, repartijaAyudaAbierta, repartijaDetalleDeItemAbierto, repartijaFiltro, repartijaParticipantesExpandidos, repartijaFeedback, repartijaFeedbackComentario, seccionVista, severityToString, trackDecodeErrors)
 
 import Html
 import Html.Attributes
@@ -174,27 +174,27 @@ feedbackGeneral =
     }
 
 
-{-| Qué le pareció el rediseño de la repartija comparado con la pantalla
-anterior. La opinión es una de "mejor", "igual" o "peor": sin texto libre, que
-va aparte en `repartijaRedisenoComentario` y solo si la persona escribe uno.
+{-| Cómo le fue a la persona con la repartija. La opinión es una de "bien",
+"regular" o "mal": sin texto libre, que va aparte en
+`repartijaFeedbackComentario` y solo si la persona escribe uno.
 -}
-repartijaRediseno : String -> Maybe TelemetryEvent
-repartijaRediseno opinion =
+repartijaFeedback : String -> Maybe TelemetryEvent
+repartijaFeedback opinion =
     Just
-        { name = "app.repartija.redesign_feedback"
+        { name = "app.repartija.feedback"
         , severity = Info
         , attributes =
             [ ( "app.feedback.opinion", Json.string opinion ) ]
         }
 
 
-{-| El por qué de una opinión sobre el rediseño. Lleva la misma opinión como
-atributo que `repartijaRediseno`, así los comentarios se pueden agrupar por
+{-| El por qué de una opinión sobre la repartija. Lleva la misma opinión como
+atributo que `repartijaFeedback`, así los comentarios se pueden agrupar por
 respuesta.
 -}
-repartijaRedisenoComentario : String -> Feedback
-repartijaRedisenoComentario opinion =
-    { name = "app.repartija.redesign_feedback.comment"
+repartijaFeedbackComentario : String -> Feedback
+repartijaFeedbackComentario opinion =
+    { name = "app.repartija.feedback.comment"
     , attributes =
         [ ( "app.feedback.opinion", Json.string opinion ) ]
     }

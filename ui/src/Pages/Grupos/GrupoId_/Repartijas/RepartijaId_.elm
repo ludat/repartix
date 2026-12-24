@@ -95,7 +95,7 @@ type TipoDeAccion
     | AgregarItemNuevo
 
 
-{-| La encuesta sobre el rediseño. Recién cuando alguien ya opinó se le ofrece
+{-| La encuesta de cómo le fue con la repartija. Recién cuando alguien ya opinó se le ofrece
 contar por qué. La respuesta ya mandada no se puede cambiar, pero tampoco se
 recuerda: al volver a entrar a la pantalla se pregunta de nuevo.
 -}
@@ -322,7 +322,7 @@ update participantePropio maybeParticipanteId store msg model =
                         , comentarioEnviado = False
                         }
               }
-            , Effect.telemetryEvent (Telemetry.repartijaRediseno (Opinion.toString opinion))
+            , Effect.telemetryEvent (Telemetry.repartijaFeedback (valorOpinion opinion))
             )
 
         AbrirComentarioFeedback ->
@@ -353,7 +353,7 @@ update participantePropio maybeParticipanteId store msg model =
                     -- mandado y agradece.
                     ( { model | feedback = Respondido { respuesta | comentarioEnviado = True } }
                     , Effect.sendFeedback
-                        (Telemetry.repartijaRedisenoComentario (Opinion.toString respuesta.opinion))
+                        (Telemetry.repartijaFeedbackComentario (valorOpinion respuesta.opinion))
                         respuesta.comentario
                     )
 
@@ -2010,7 +2010,7 @@ origenAyudaToString origen =
             "totales"
 
 
-{-| La encuesta sobre el rediseño, abajo del total. Está siempre: después de
+{-| La encuesta de cómo le fue con la repartija, abajo del total. Está siempre: después de
 responder queda el agradecimiento.
 
 Con tocar una opción ya se manda, así que eso es lo que la card dice antes y
@@ -2023,11 +2023,11 @@ viewFeedback feedback =
         opcion opinion =
             Bs.btn Bs.Secondary
                 [ class "flex-grow-1 d-flex flex-column align-items-center gap-1"
-                , Telemetry.click "repartija.redesign_opinion"
+                , Telemetry.click "repartija.feedback_opinion"
                 , onClick (ResponderFeedback opinion)
                 ]
                 [ i [ class ("bi fs-4 " ++ Opinion.icono opinion) ] []
-                , span [] [ text (Opinion.label opinion) ]
+                , span [] [ text (labelOpinion opinion) ]
                 ]
 
         linkChico track icono label msg =
@@ -2046,12 +2046,10 @@ viewFeedback feedback =
             Bs.card [ Attr.id "repartija-feedback", class "mb-3" ]
                 [ Bs.cardHeader [ class "d-flex align-items-center gap-2" ]
                     [ i [ class "bi bi-chat-left-heart" ] []
-                    , span [ class "fw-semibold" ] [ text "¿Qué te pareció esta pantalla?" ]
+                    , span [ class "fw-semibold" ] [ text "¿Cómo te fue con esta repartija?" ]
                     ]
                 , Bs.cardBody [ class "py-3" ]
-                    [ p [ class "mb-3" ]
-                        [ text "Rediseñamos la repartija. ¿Esta versión te resulta mejor o peor que la anterior?" ]
-                    , div [ class "d-flex gap-2" ]
+                    [ div [ class "d-flex gap-2" ]
                         [ opcion Mejor
                         , opcion Igual
                         , opcion Peor
@@ -2068,7 +2066,7 @@ viewFeedback feedback =
                     , p [ class "fw-semibold fs-5 mb-1 mt-2" ] [ text "¡Listo, gracias!" ]
                     , p [ class "text-body-secondary mb-0" ]
                         [ text "Tu respuesta "
-                        , strong [] [ text (Opinion.label respuesta.opinion) ]
+                        , strong [] [ text (labelOpinion respuesta.opinion) ]
                         , text " ya se envió."
                         ]
                     , if respuesta.comentarioEnviado then
@@ -2084,7 +2082,7 @@ viewFeedback feedback =
                                 , Attr.id "feedback-comentario"
                                 , Attr.rows 2
                                 , Attr.placeholder "¿Por qué? (opcional)"
-                                , Attr.attribute "aria-label" "Comentario sobre el rediseño"
+                                , Attr.attribute "aria-label" "Comentario sobre cómo te fue"
                                 , value respuesta.comentario
                                 , onInput ComentarioFeedbackCambiado
                                 ]
@@ -2093,7 +2091,7 @@ viewFeedback feedback =
                                 [ Bs.btn Bs.Secondary
                                     [ class "btn-sm mt-2"
                                     , disabled (String.trim respuesta.comentario == "")
-                                    , Telemetry.click "repartija.redesign_send_comment"
+                                    , Telemetry.click "repartija.feedback_send_comment"
                                     , onClick EnviarComentarioFeedback
                                     ]
                                     [ text "Enviar comentario" ]
@@ -2107,9 +2105,35 @@ viewFeedback feedback =
 
                       else
                         div [ class "d-flex justify-content-center mt-3" ]
-                            [ linkChico "repartija.redesign_add_comment" "bi-chat-left-text" "Agregar un comentario" AbrirComentarioFeedback ]
+                            [ linkChico "repartija.feedback_add_comment" "bi-chat-left-text" "Agregar un comentario" AbrirComentarioFeedback ]
                     ]
                 ]
+
+
+valorOpinion : Opinion -> String
+valorOpinion opinion =
+    case opinion of
+        Mejor ->
+            "bien"
+
+        Igual ->
+            "regular"
+
+        Peor ->
+            "mal"
+
+
+labelOpinion : Opinion -> String
+labelOpinion opinion =
+    case opinion of
+        Mejor ->
+            "Bien"
+
+        Igual ->
+            "Más o menos"
+
+        Peor ->
+            "Mal"
 
 
 nombreDistribucion : DistribucionDeSobras -> String
