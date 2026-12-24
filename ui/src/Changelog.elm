@@ -78,6 +78,10 @@ changelog =
       , title = "Las repartijas que te faltan"
       , description = "Ahora podés ver las repartijas que todavía falta que reclames. Si no consumiste nada, avisalo desde la repartija y deja de aparecer como pendiente."
       }
+    , { date = Date.fromCalendarDate 2026 Dec 23
+      , title = "Historial del grupo"
+      , description = "Ahora cada grupo tiene un historial con todo lo que pasó: quién agregó, editó o borró un gasto, quién se sumó, quién reclamó en una repartija y más. Un contador te avisa cuántos cambios hicieron los demás desde la última vez que miraste."
+      }
     ]
 
 
