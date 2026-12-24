@@ -3,7 +3,7 @@ services:
   backend:
     image:
       repository: ghcr.io/ludat/repartix
-      tag: 20261224-071032@sha256:a60c8cfef6d1cce75ee961036c447c9cd076fb46c983990cc688a94334d5750b
+      tag: 20261224-071353@sha256:85b70058a2174be7b3f7033b87a97f2bcb40fc91756c531645f93b338cd53dcf
       source:
         type: upstream
         stage: stg
