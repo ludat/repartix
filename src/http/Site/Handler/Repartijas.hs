@@ -30,6 +30,7 @@ import Site.Api (
   PedidoDePreviewDeAccion (..),
   PreviewDeAccion (..),
   ResultadoAccionDeRepartija (..),
+  ResultadoClaim (..),
   ResultadoPreviewDeAccion (..),
  )
 import Site.Handler.Utils
@@ -40,13 +41,14 @@ handleRepartijaGet repartijaId = do
   runBeamFastRead (fetchRepartija repartijaId)
     `orElseMay` throwJsonError err404 "Repartija no encontrada"
 
-handleRepartijaClaimPut :: Maybe User -> Maybe ULID -> ULID -> RepartijaClaim -> AppHandler RepartijaForFrontend
+handleRepartijaClaimPut :: Maybe User -> Maybe ULID -> ULID -> RepartijaClaim -> AppHandler ResultadoClaim
 handleRepartijaClaimPut sesion declarado repartijaId repartijaClaim =
   runBeamWrite
     ( enRepartijaEditable (fetchUbicacionDeRepartija repartijaId) $ \ubicacion ->
         saveRepartijaClaim (actorDe sesion declarado) ubicacion repartijaClaim
     )
     & orElseNoEncontradoONoEditable "Repartija no encontrada"
+    <&> either (uncurry ClaimRechazado) ClaimAceptado
 
 handleRepartijaClaimDelete :: Maybe User -> Maybe ULID -> ULID -> AppHandler RepartijaForFrontend
 handleRepartijaClaimDelete sesion declarado claimId =

@@ -82,7 +82,7 @@ data Api routes
     _routeRepartijaGet ::
       routes :- "repartijas" :> Capture "repartijaId" ULID :> Get '[JSON] RepartijaForFrontend
   , _routeRepartijaClaimPut ::
-      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> Capture "repartijaId" ULID :> ReqBody '[JSON] RepartijaClaim :> "claims" :> Put '[JSON] RepartijaForFrontend
+      routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> Capture "repartijaId" ULID :> ReqBody '[JSON] RepartijaClaim :> "claims" :> Put '[JSON] ResultadoClaim
   , _routeRepartijaClaimDelete ::
       routes :- SesionOpcional :> ParticipanteDeclarado :> "repartijas" :> "claims" :> Capture "claimId" ULID :> Delete '[JSON] RepartijaForFrontend
   , _routeRepartijaNoConsumioPut ::
@@ -320,6 +320,11 @@ data ResultadoAccionDeRepartija
   | AccionDeRepartijaRechazada AccionDeRepartijaInvalida
   deriving (Show, Eq, Generic)
 
+data ResultadoClaim
+  = ClaimAceptado RepartijaForFrontend
+  | ClaimRechazado ClaimInvalido RepartijaForFrontend
+  deriving (Show, Eq, Generic)
+
 data PedidoDePreviewDeAccion = PedidoDePreviewDeAccion
   { repartija :: Repartija
   , accion :: AccionDeRepartija
@@ -359,6 +364,7 @@ Elm.deriveBoth Elm.defaultOptions ''ReceiptImageResponse
 Elm.deriveBoth Elm.defaultOptions ''ClaimParticipanteResult
 Elm.deriveBoth Elm.defaultOptions ''DeleteParticipanteResult
 Elm.deriveBoth Elm.defaultOptions ''ResultadoAccionDeRepartija
+Elm.deriveBoth Elm.defaultOptions ''ResultadoClaim
 Elm.deriveBoth Elm.defaultOptions ''PedidoDePreviewDeAccion
 Elm.deriveBoth Elm.defaultOptions ''PreviewDeAccion
 Elm.deriveBoth Elm.defaultOptions ''ResultadoPreviewDeAccion

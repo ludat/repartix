@@ -1497,34 +1497,44 @@ claimsDeItems itemIds = do
 -- Recalcular el resumen del gasto obliga a leer el gasto completo, y ahí adentro
 -- viene la repartija con todos sus claims: devolverla sale gratis y le ahorra al
 -- frontend un GET extra después de cada click.
-saveRepartijaClaim :: E.Actor -> UbicacionDeRepartija -> M.RepartijaClaim -> Pg M.RepartijaForFrontend
+saveRepartijaClaim :: E.Actor -> UbicacionDeRepartija -> M.RepartijaClaim -> Pg (Either (M.ClaimInvalido, M.RepartijaForFrontend) M.RepartijaForFrontend)
 saveRepartijaClaim actor ubicacion repartijaClaim = do
-  claimId <-
-    if repartijaClaim.id == nullUlid
-      then generarULID
-      else pure repartijaClaim.id
-  let claim' = repartijaClaim{M.id = claimId} :: M.RepartijaClaim
-  cambiados <-
-    runPgInsertReturningList
-      $ insertReturning
-        db.repartija_claims
-        (insertValues [claimToRow claim'])
-        ( onConflict
-            (conflictingFields (\c -> (c.repartijaclaimParticipante, c.repartijaclaimRepartijaItem)))
-            ( onConflictUpdateSetWhere
-                (\fields excluded -> fields.repartijaclaimCantidad <-. excluded.repartijaclaimCantidad)
-                ( \fields excluded ->
-                    coalesce_ [current_ fields.repartijaclaimCantidad] (val_ (-1))
-                      /=. coalesce_ [excluded.repartijaclaimCantidad] (val_ (-1))
-                )
-            )
-        )
-        (Just identity)
-  _ <- borrarNoConsumio ubicacion.repartijaId claim'.participante
-  recalcularRepartija ubicacion $ \pago repartija pagadoYConsumido ->
-    unless (null cambiados)
+  pago <- fetchPago ubicacion.grupoId ubicacion.pagoId
+  antes <-
+    pure (repartijaDePago ubicacion.repartijaId pago)
+      `orElseMay` panic "el gasto no tiene la repartija"
+  let comoEstaba motivo = (motivo, M.repartijaForFrontend pago.pagoId pago.nombre pago.moneda antes)
+  for (first comoEstaba (M.validarClaim antes repartijaClaim)) $ \() -> do
+    claimId <-
+      if repartijaClaim.id == nullUlid
+        then generarULID
+        else pure repartijaClaim.id
+    cambiados <-
+      runPgInsertReturningList
+        $ insertReturning
+          db.repartija_claims
+          (insertValues [claimToRow repartijaClaim{M.id = claimId}])
+          ( onConflict
+              (conflictingFields (\c -> (c.repartijaclaimParticipante, c.repartijaclaimRepartijaItem)))
+              ( onConflictUpdateSetWhere
+                  (\fields excluded -> fields.repartijaclaimCantidad <-. excluded.repartijaclaimCantidad)
+                  ( \fields excluded ->
+                      coalesce_ [current_ fields.repartijaclaimCantidad] (val_ (-1))
+                        /=. coalesce_ [excluded.repartijaclaimCantidad] (val_ (-1))
+                  )
+              )
+          )
+          (Just identity)
+    _ <- borrarNoConsumio ubicacion.repartijaId repartijaClaim.participante
+    let guardados = fmap claimDesdeFila cambiados
+        despues = foldr M.conClaim antes guardados
+        pagoDespues = conRepartija despues pago
+    pagadoYConsumido <- recalcularPagadoYConsumido ubicacion.grupoId pagoDespues
+    forM_ guardados
       $ registrarEvento ubicacion.grupoId actor
-      $ E.ItemReclamado (E.reclamoDeItem pago repartija pagadoYConsumido claim')
+      . E.ItemReclamado
+      . E.reclamoDeItem pagoDespues despues pagadoYConsumido
+    pure $ M.repartijaForFrontend pago.pagoId pago.nombre pago.moneda despues
 
 marcarNoConsumio :: E.Actor -> UbicacionDeRepartija -> M.ParticipanteId -> Pg M.RepartijaForFrontend
 marcarNoConsumio actor ubicacion participanteId = do

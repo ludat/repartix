@@ -23,7 +23,7 @@ import Repartix qualified as M
 import Repartix.Evento (sinActor)
 import Repartix.Persistence
 import Repartix.Persistence.Schema
-import Repartix.Persistence.Ubicar (enRepartija)
+import Repartix.Persistence.Ubicar (enRepartija, saveRepartijaClaimValido)
 import Repartix.PgRoll qualified as PgRoll
 import Repartix.Telemetry (Telemetry, telemetryFromGlobals)
 import Repartix.ULID (ULID, nullUlid)
@@ -209,7 +209,7 @@ reclamar telemetry conn unaRepartijaId unItemId participante =
   conTransaccionDeEscritura (contextoPg telemetry) conn
     $ void
     $ enRepartija unaRepartijaId
-    $ \u -> saveRepartijaClaim sinActor u (M.RepartijaClaim nullUlid participante unItemId Nothing)
+    $ \u -> saveRepartijaClaimValido sinActor u (M.RepartijaClaim nullUlid participante unItemId Nothing)
 
 -- | Vuelve al estado sin claims, con el cache al día.
 limpiarClaims :: Telemetry -> Connection -> Escenario -> IO ()

@@ -2028,6 +2028,25 @@ jsonEncRepartijaClaim  val =
 
 
 
+type ClaimInvalido  =
+    ClaimDeItemAjeno 
+    | ClaimConCantidadInvalida 
+    | ClaimMezclaFormasDeRepartir 
+
+jsonDecClaimInvalido : Json.Decode.Decoder ( ClaimInvalido )
+jsonDecClaimInvalido = 
+    let jsonDecDictClaimInvalido = Dict.fromList [("ClaimDeItemAjeno", ClaimDeItemAjeno), ("ClaimConCantidadInvalida", ClaimConCantidadInvalida), ("ClaimMezclaFormasDeRepartir", ClaimMezclaFormasDeRepartir)]
+    in  decodeSumUnaries "ClaimInvalido" jsonDecDictClaimInvalido
+
+jsonEncClaimInvalido : ClaimInvalido -> Value
+jsonEncClaimInvalido  val =
+    case val of
+        ClaimDeItemAjeno -> Json.Encode.string "ClaimDeItemAjeno"
+        ClaimConCantidadInvalida -> Json.Encode.string "ClaimConCantidadInvalida"
+        ClaimMezclaFormasDeRepartir -> Json.Encode.string "ClaimMezclaFormasDeRepartir"
+
+
+
 type alias ShallowRepartija  =
    { shallowId: ULID
    , shallowNombre: String
@@ -2300,6 +2319,27 @@ jsonEncResultadoAccionDeRepartija  val =
     let keyval v = case v of
                     AccionDeRepartijaAceptada v1 -> ("AccionDeRepartijaAceptada", encodeValue (jsonEncRepartijaForFrontend v1))
                     AccionDeRepartijaRechazada v1 -> ("AccionDeRepartijaRechazada", encodeValue (jsonEncAccionDeRepartijaInvalida v1))
+    in encodeSumObjectWithSingleField keyval val
+
+
+
+type ResultadoClaim  =
+    ClaimAceptado RepartijaForFrontend
+    | ClaimRechazado ClaimInvalido RepartijaForFrontend
+
+jsonDecResultadoClaim : Json.Decode.Decoder ( ResultadoClaim )
+jsonDecResultadoClaim =
+    let jsonDecDictResultadoClaim = Dict.fromList
+            [ ("ClaimAceptado", Json.Decode.lazy (\_ -> Json.Decode.map ClaimAceptado (jsonDecRepartijaForFrontend)))
+            , ("ClaimRechazado", Json.Decode.lazy (\_ -> Json.Decode.map2 ClaimRechazado (Json.Decode.index 0 (jsonDecClaimInvalido)) (Json.Decode.index 1 (jsonDecRepartijaForFrontend))))
+            ]
+    in  decodeSumObjectWithSingleField  "ResultadoClaim" jsonDecDictResultadoClaim
+
+jsonEncResultadoClaim : ResultadoClaim -> Value
+jsonEncResultadoClaim  val =
+    let keyval v = case v of
+                    ClaimAceptado v1 -> ("ClaimAceptado", encodeValue (jsonEncRepartijaForFrontend v1))
+                    ClaimRechazado v1 v2 -> ("ClaimRechazado", encodeValue (Json.Encode.list identity [jsonEncClaimInvalido v1, jsonEncRepartijaForFrontend v2]))
     in encodeSumObjectWithSingleField keyval val
 
 
@@ -2986,7 +3026,7 @@ getRepartijasByRepartijaId capture_repartijaId toMsg =
                 Nothing
             }
 
-putRepartijasByRepartijaIdClaims : (Maybe ULID) -> ULID -> RepartijaClaim -> (Result Http.Error  (RepartijaForFrontend)  -> msg) -> Cmd msg
+putRepartijasByRepartijaIdClaims : (Maybe ULID) -> ULID -> RepartijaClaim -> (Result Http.Error  (ResultadoClaim)  -> msg) -> Cmd msg
 putRepartijasByRepartijaIdClaims header_X_Participante capture_repartijaId body toMsg =
     let
         params =
@@ -3011,7 +3051,7 @@ putRepartijasByRepartijaIdClaims header_X_Participante capture_repartijaId body 
             , body =
                 Http.jsonBody (jsonEncRepartijaClaim body)
             , expect =
-                Http.expectJson toMsg jsonDecRepartijaForFrontend
+                Http.expectJson toMsg jsonDecResultadoClaim
             , timeout =
                 Nothing
             , tracker =

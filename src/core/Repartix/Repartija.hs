@@ -69,6 +69,40 @@ cambiosDeClaims antes despues =
     antesPorId = Map.fromList [(c.id, c) | c <- antes]
     idsDespues = Set.fromList [c.id | c <- despues, c.id /= nullUlid]
 
+data ClaimInvalido
+  = ClaimDeItemAjeno
+  | ClaimConCantidadInvalida
+  | ClaimMezclaFormasDeRepartir
+  deriving (Show, Eq, Generic)
+
+validarClaim :: Repartija -> RepartijaClaim -> Either ClaimInvalido ()
+validarClaim repartija claim
+  | all (\item -> item.id /= claim.itemId) repartija.items = Left ClaimDeItemAjeno
+  | maybe False (<= 0) claim.cantidad = Left ClaimConCantidadInvalida
+  | itemMixtoEn (conClaim claim repartija) && not (itemMixtoEn repartija) = Left ClaimMezclaFormasDeRepartir
+  | otherwise = Right ()
+  where
+    itemMixtoEn r =
+      let porCantidad = r.claims & filter (\c -> c.itemId == claim.itemId) & fmap (isJust . (.cantidad))
+      in or porCantidad && not (and porCantidad)
+
+conClaim :: RepartijaClaim -> Repartija -> Repartija
+conClaim claim repartija =
+  Repartija
+    { id = repartija.id
+    , nombre = repartija.nombre
+    , extra = repartija.extra
+    , distribucionDeSobras = repartija.distribucionDeSobras
+    , items = repartija.items
+    , claims =
+        if any esDelMismoLugar repartija.claims
+          then repartija.claims & fmap (\c -> if esDelMismoLugar c then claim else c)
+          else repartija.claims <> [claim]
+    , noConsumieron = repartija.noConsumieron & filter (/= claim.participante)
+    }
+  where
+    esDelMismoLugar c = c.participante == claim.participante && c.itemId == claim.itemId
+
 data RepartijaForFrontend = RepartijaForFrontend
   { repartija :: Repartija
   , pagoId :: ULID
@@ -169,6 +203,7 @@ Elm.deriveBoth Elm.defaultOptions ''DetalleDeItem
 Elm.deriveBoth Elm.defaultOptions ''DetalleSinReclamar
 Elm.deriveBoth Elm.defaultOptions ''DetalleRepartija
 Elm.deriveBoth Elm.defaultOptions ''RepartijaClaim
+Elm.deriveBoth Elm.defaultOptions ''ClaimInvalido
 Elm.deriveBoth Elm.defaultOptions ''ShallowRepartija
 Elm.deriveBoth Elm.defaultOptions ''Repartija
 Elm.deriveBoth Elm.defaultOptions ''RepartijaForFrontend

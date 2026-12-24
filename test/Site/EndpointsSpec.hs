@@ -365,10 +365,10 @@ crearTransferencia e = (.id) <$> pedirOk @Transferencia (pedido methodPost (grup
 
 reclamarItem :: Escenario -> Session ULID
 reclamarItem e = do
-  guardada <- pedirOk @RepartijaForFrontend (pedido methodPut (repartija e "/claims") (Just (toJSON (reclamoDeJuan e))))
-  case guardada.repartija.claims of
-    claim : _ -> pure claim.id
-    [] -> panic "no quedó el claim"
+  resultado <- pedirOk @ResultadoClaim (pedido methodPut (repartija e "/claims") (Just (toJSON (reclamoDeJuan e))))
+  case resultado of
+    ClaimAceptado guardada | claim : _ <- guardada.repartija.claims -> pure claim.id
+    _ -> panic "no quedó el claim"
 
 marcarQueJuanNoConsumio :: Escenario -> Session ()
 marcarQueJuanNoConsumio e = void $ pedirOk @RepartijaForFrontend (pedido methodPut (repartija e "/no-consumieron/" <> show e.juan.id) Nothing)

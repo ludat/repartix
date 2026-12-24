@@ -592,7 +592,6 @@ test-suite spec
       Integracion.ConcurrenciaSpec
       Integracion.PgSpec
       Repartix.AccionDeRepartijaSpec
-      Repartix.CambiosDeClaimsSpec
       Repartix.Deudas.TelemetriaSpec
       Repartix.DeudasSpec
       Repartix.EstabilidadSpec
@@ -610,6 +609,8 @@ test-suite spec
       Repartix.Persistence.TasasDeCambioSpec
       Repartix.Persistence.TransferenciasSpec
       Repartix.Persistence.Ubicar
+      Repartix.Repartija.CambiosDeClaimsSpec
+      Repartix.Repartija.ValidarClaimSpec
       Repartix.RepartijaSpec
       Repartix.ResumenGuardadoSpec
       Repartix.TasaDeCambioSpec

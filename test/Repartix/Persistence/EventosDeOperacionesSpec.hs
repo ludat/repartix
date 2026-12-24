@@ -11,7 +11,7 @@ import Repartix.Evento
 import Repartix.Persistence
 import Repartix.Persistence.Pg (contandoQueries)
 import Repartix.Persistence.SpecHook
-import Repartix.Persistence.Ubicar (enRepartija, enRepartijaDelClaim)
+import Repartix.Persistence.Ubicar (enRepartija, enRepartijaDelClaim, saveRepartijaClaimValido)
 import Repartix.ULID (ULID, nullUlid)
 import Repartix.User (User (..))
 
@@ -195,8 +195,8 @@ spec = do
           item = unico repartija.items
           claim = RepartijaClaim nullUlid (ParticipanteId ana.id) item.id (Just 1)
       eventos <- runDb $ loQueRegistra grupo.id $ do
-        _ <- enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
-        enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
+        _ <- enRepartija repartija.id $ \u -> saveRepartijaClaimValido actorDePrueba u claim
+        enRepartija repartija.id $ \u -> saveRepartijaClaimValido actorDePrueba u claim
       eventos
         `shouldBe` [(actorDePrueba, ItemReclamado ReclamoDeItem{pago = refPago pago, repartija = repartija.id, item = refItem item, participante = ana.id, cantidad = Just 1, pagadoYConsumido = [CambioDePagadoYConsumido{participante = ana.id, pagado = Nothing, consumido = cambio (ars 0) (ars 2500)}]})]
 
@@ -205,7 +205,7 @@ spec = do
       pago <- runDb $ savePago sinActor grupo.id (conRepartija ana)
       let repartija = repartijaDe pago
           item = unico repartija.items
-      conClaim <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaim sinActor u (RepartijaClaim nullUlid (ParticipanteId ana.id) item.id Nothing)
+      conClaim <- runDb $ enRepartija repartija.id $ \u -> saveRepartijaClaimValido sinActor u (RepartijaClaim nullUlid (ParticipanteId ana.id) item.id Nothing)
       let claim = unico conClaim.repartija.claims
       eventos <- runDb $ loQueRegistra grupo.id $ enRepartijaDelClaim claim.id (deleteRepartijaClaim actorDePrueba)
       eventos
@@ -273,8 +273,8 @@ spec = do
       pago <- runDb $ savePago sinActor grupo.id (conRepartija ana)
       let repartija = repartijaDe pago
           claim = RepartijaClaim nullUlid (ParticipanteId ana.id) (unico repartija.items).id (Just 1)
-      (_, conEvento) <- runDb $ contandoQueries $ enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
-      (_, sinEvento) <- runDb $ contandoQueries $ enRepartija repartija.id $ \u -> saveRepartijaClaim actorDePrueba u claim
+      (_, conEvento) <- runDb $ contandoQueries $ enRepartija repartija.id $ \u -> saveRepartijaClaimValido actorDePrueba u claim
+      (_, sinEvento) <- runDb $ contandoQueries $ enRepartija repartija.id $ \u -> saveRepartijaClaimValido actorDePrueba u claim
       mismasQueriesSalvoElEvento conEvento sinEvento
 
     it "al editar un gasto" $ \(RunDb runDb) -> do

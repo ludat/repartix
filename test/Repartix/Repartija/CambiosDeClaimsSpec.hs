@@ -1,4 +1,4 @@
-module Repartix.CambiosDeClaimsSpec (
+module Repartix.Repartija.CambiosDeClaimsSpec (
   spec,
 ) where
 

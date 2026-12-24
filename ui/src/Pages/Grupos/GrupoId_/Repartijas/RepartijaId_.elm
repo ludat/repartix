@@ -6,7 +6,7 @@ import Effect exposing (Effect)
 import Form exposing (Form)
 import Form.Init as Form
 import Form.Validate as V exposing (Validation)
-import Generated.Api as Api exposing (AccionDeRepartija(..), AccionDeRepartijaInvalida(..), DetalleDeItem, DetalleRepartija, DiferenciaDeUnidades(..), DistribucionDeSobras(..), EstadoDeItem(..), Moneda, Repartija, RepartijaClaim, RepartijaForFrontend, RepartijaItem, ResolucionDeItem(..), ResultadoAccionDeRepartija(..), ResultadoPreviewDeAccion(..), ULID)
+import Generated.Api as Api exposing (AccionDeRepartija(..), AccionDeRepartijaInvalida(..), ClaimInvalido(..), DetalleDeItem, DetalleRepartija, DiferenciaDeUnidades(..), DistribucionDeSobras(..), EstadoDeItem(..), Moneda, Repartija, RepartijaClaim, RepartijaForFrontend, RepartijaItem, ResolucionDeItem(..), ResultadoAccionDeRepartija(..), ResultadoClaim(..), ResultadoPreviewDeAccion(..), ULID)
 import Generated.Moneda exposing (escalaDe)
 import Html exposing (Html, button, div, h4, h5, h6, i, input, p, span, strong, text)
 import Html.Attributes as Attr exposing (class, classList, disabled, type_, value)
@@ -171,7 +171,7 @@ type Msg
     | LeaveCurrentClaim RepartijaClaim
     | MarcarNoConsumi
     | DesmarcarNoConsumi
-    | RepartijaClaimResponded (WebData Api.RepartijaForFrontend)
+    | ClaimRespondido (WebData ResultadoClaim)
     | ToggleFiltroReclamadosPorVos
     | ToggleFiltroNoResueltos
     | SetFiltroParticipante (Maybe ULID)
@@ -512,23 +512,25 @@ update participantePropio maybeParticipanteId store msg model =
 
         -- Crear, cambiar o borrar un claim contesta la repartija como quedó,
         -- con su detalle recalculado: se guarda tal cual, sin tocar nada acá.
-        RepartijaClaimResponded webDataRepartija ->
-            case webDataRepartija of
-                Success repartija ->
-                    ( { model | pendingItemOperation = Nothing }
-                    , Effect.batch
+        ClaimRespondido resultado ->
+            ( { model | pendingItemOperation = Nothing }
+            , case resultado of
+                Success (ClaimAceptado repartija) ->
+                    Effect.batch
                         [ Store.updateRepartijaForFrontend model.repartijaId repartija
                         , Store.invalidateResumen model.grupoId
                         , Store.invalidatePagos model.grupoId
                         ]
-                    )
+
+                Success (ClaimRechazado motivo repartija) ->
+                    Effect.batch
+                        [ Store.updateRepartijaForFrontend model.repartijaId repartija
+                        , Effect.sendToast { level = ToastDanger, content = explicacionDeClaimRechazado motivo }
+                        ]
 
                 _ ->
-                    ( { model | pendingItemOperation = Nothing }
-                    , Effect.batch
-                        [ Store.refreshRepartija model.repartijaId
-                        ]
-                    )
+                    Store.refreshRepartija model.repartijaId
+            )
 
         ChangeCurrentClaim item deltaCantidad ->
             case store |> Store.getRepartija model.repartijaId |> RemoteData.toMaybe of
@@ -567,13 +569,13 @@ update participantePropio maybeParticipanteId store msg model =
                                                 , itemId = item.id
                                                 , cantidad = Just <| newCantidad
                                                 }
-                                                (RemoteData.fromResult >> RepartijaClaimResponded)
+                                                (RemoteData.fromResult >> ClaimRespondido)
 
                                       else
                                         Effect.sendCmd <|
                                             Api.deleteRepartijasClaimsByClaimId participantePropio
                                                 oldClaim.id
-                                                (RemoteData.fromResult >> RepartijaClaimResponded)
+                                                (RemoteData.fromResult >> RemoteData.map ClaimAceptado >> ClaimRespondido)
                                     )
 
                                 Nothing ->
@@ -587,7 +589,7 @@ update participantePropio maybeParticipanteId store msg model =
                                                 , itemId = item.id
                                                 , cantidad = Just deltaCantidad
                                                 }
-                                                (RemoteData.fromResult >> RepartijaClaimResponded)
+                                                (RemoteData.fromResult >> ClaimRespondido)
 
                                       else
                                         Effect.none
@@ -611,7 +613,7 @@ update participantePropio maybeParticipanteId store msg model =
                             , itemId = item.id
                             , cantidad = Nothing
                             }
-                            (RemoteData.fromResult >> RepartijaClaimResponded)
+                            (RemoteData.fromResult >> ClaimRespondido)
                     )
 
                 Nothing ->
@@ -624,7 +626,7 @@ update participantePropio maybeParticipanteId store msg model =
                     , Effect.sendCmd <|
                         Api.deleteRepartijasClaimsByClaimId participantePropio
                             item.id
-                            (RemoteData.fromResult >> RepartijaClaimResponded)
+                            (RemoteData.fromResult >> RemoteData.map ClaimAceptado >> ClaimRespondido)
                     )
 
                 Nothing ->
@@ -638,7 +640,7 @@ update participantePropio maybeParticipanteId store msg model =
                         Api.putRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
                             model.repartijaId
                             participanteId
-                            (RemoteData.fromResult >> RepartijaClaimResponded)
+                            (RemoteData.fromResult >> RemoteData.map ClaimAceptado >> ClaimRespondido)
                     )
 
                 Nothing ->
@@ -652,11 +654,24 @@ update participantePropio maybeParticipanteId store msg model =
                         Api.deleteRepartijasByRepartijaIdNoconsumieronByParticipanteId participantePropio
                             model.repartijaId
                             participanteId
-                            (RemoteData.fromResult >> RepartijaClaimResponded)
+                            (RemoteData.fromResult >> RemoteData.map ClaimAceptado >> ClaimRespondido)
                     )
 
                 Nothing ->
                     ( model, Effect.none )
+
+
+explicacionDeClaimRechazado : ClaimInvalido -> String
+explicacionDeClaimRechazado motivo =
+    case motivo of
+        ClaimMezclaFormasDeRepartir ->
+            "Alguien ya está repartiendo este item de otra forma. Te mostramos cómo quedó."
+
+        ClaimDeItemAjeno ->
+            "Ese item ya no está en la repartija. Te mostramos cómo quedó."
+
+        ClaimConCantidadInvalida ->
+            "La cantidad tiene que ser mayor a cero."
 
 
 conAccionEnCurso : Model -> (AccionEnCurso -> ( AccionEnCurso, Effect Msg )) -> ( Model, Effect Msg )
@@ -1498,17 +1513,6 @@ viewItemCard model hash userId grupo detalle repartija deItem =
                 (ChangeCurrentClaim item delta)
                 habilitado
 
-        tieneCantidad =
-            (userClaim |> Maybe.andThen .cantidad) /= Nothing
-
-        participaEquitativo =
-            case userClaim of
-                Just claim ->
-                    claim.cantidad == Nothing
-
-                Nothing ->
-                    False
-
         salirse =
             case userClaim of
                 Just claim ->
@@ -1518,10 +1522,14 @@ viewItemCard model hash userId grupo detalle repartija deItem =
                     NoOp
 
         botonesDeCantidad =
-            div [ class "d-flex flex-nowrap gap-2" ]
+            [ div [ class "d-flex flex-nowrap gap-2" ]
                 [ botonDeCantidad "bi-plus-circle" 1 True
-                , botonDeCantidad "bi-dash-circle" -1 tieneCantidad
+                , botonDeCantidad "bi-dash-circle" -1 ((userClaim |> Maybe.andThen .cantidad) /= Nothing)
                 ]
+            ]
+
+        botonSalirse =
+            [ boton "repartija.item_leave" "btn-secondary" [ text "Salirse" ] salirse True ]
 
         -- Los botones salen del reparto que ya tiene el item: solo se elige
         -- cómo repartirlo cuando todavía no lo tocó nadie.
@@ -1531,23 +1539,25 @@ viewItemCard model hash userId grupo detalle repartija deItem =
                     [ boton "repartija.item_split" "btn-primary" [ text "Repartir" ] (OpenRepartirModal item) True ]
 
                 EstadoRepartidoPorCantidad _ ->
-                    [ botonesDeCantidad ]
+                    botonesDeCantidad
 
                 EstadoRepartidoEquitativamente _ ->
-                    if participaEquitativo then
-                        [ boton "repartija.item_leave" "btn-secondary" [ text "Salirse" ] salirse True ]
+                    if userClaim /= Nothing then
+                        botonSalirse
 
                     else
                         [ boton "repartija.item_join" "btn-primary" [ text "Participar" ] (JoinCurrentClaim item) True ]
 
                 EstadoRepartoIncorrecto ->
-                    [ botonesDeCantidad
-                    , if participaEquitativo then
-                        boton "repartija.item_leave" "btn-secondary" [ text "Salirse" ] salirse True
+                    case Maybe.map .cantidad userClaim of
+                        Just (Just _) ->
+                            botonesDeCantidad
 
-                      else
-                        boton "repartija.item_join" "btn-primary" [ text "Participar" ] (JoinCurrentClaim item) True
-                    ]
+                        Just Nothing ->
+                            botonSalirse
+
+                        Nothing ->
+                            []
 
         detalleAbierto =
             Set.member item.id model.detallesAbiertos
