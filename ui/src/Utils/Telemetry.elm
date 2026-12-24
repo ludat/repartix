@@ -245,7 +245,7 @@ repartijaFiltro { filtro, activo } =
         }
 
 
-{-| Que alguien abrió la lista de quiénes ya reclamaron. Cerrarla no se cuenta:
+{-| Que alguien abrió la lista de quiénes faltan reclamar. Cerrarla no se cuenta:
 lo que se quiere saber es cuántos la necesitan.
 -}
 repartijaParticipantesExpandidos : Bool -> Maybe TelemetryEvent

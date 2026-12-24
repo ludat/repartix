@@ -1149,6 +1149,10 @@ viewParticipantes model grupo repartija =
             grupo.participantes
                 |> List.partition (\p -> List.any (\c -> c.participante == p.id) repartija.claims)
 
+        ( noConsumieron, sinResponder ) =
+            sinClaims
+                |> List.partition (\p -> List.member p.id repartija.noConsumieron)
+
         cuenta colorClass titulo participantes =
             Bs.badge (colorClass ++ " rounded-pill d-inline-flex align-items-center gap-1")
                 [ Attr.title titulo ]
@@ -1238,7 +1242,7 @@ viewParticipantes model grupo repartija =
                 , Telemetry.click "repartija.toggle_participantes"
                 , onClick ToggleParticipantes
                 ]
-                [ h5 [ class "mb-0 flex-grow-1 text-start" ] [ text "Quiénes ya reclamaron" ]
+                [ h5 [ class "mb-0 flex-grow-1 text-start" ] [ text "Quiénes faltan reclamar" ]
                 , i
                     [ class
                         (if model.participantesExpandido then
@@ -1251,16 +1255,14 @@ viewParticipantes model grupo repartija =
                     []
                 ]
             , if model.participantesExpandido then
-                let
-                    ( noConsumieron, sinResponder ) =
-                        sinClaims
-                            |> List.partition (\p -> List.member p.id repartija.noConsumieron)
-                in
                 div []
-                    [ div [ class "mt-2 d-flex align-items-center flex-wrap gap-2" ]
-                        (cuenta "text-bg-primary" "Ya reclamaron items" conClaims
-                            :: List.map chipDeParticipante conClaims
-                        )
+                    [ div [ class "mt-3" ]
+                        [ h6 [ class "fw-semibold" ] [ text "Ya reclamaron" ]
+                        , div [ class "d-flex align-items-center flex-wrap gap-2" ]
+                            (cuenta "text-bg-primary" "Ya reclamaron items" conClaims
+                                :: List.map chipDeParticipante conClaims
+                            )
+                        ]
                     , if List.isEmpty noConsumieron then
                         text ""
 
@@ -1279,9 +1281,12 @@ viewParticipantes model grupo repartija =
                             ]
                     ]
 
+              else if List.isEmpty sinResponder then
+                div [ class "mt-2 text-body-secondary" ] [ text "Ya respondieron todos." ]
+
               else
-                div [ class "mt-2 text-primary" ]
-                    [ grupoDeNombres "text-bg-primary" "Ya reclamaron items" conClaims ]
+                div [ class "mt-2" ]
+                    [ grupoDeNombres "text-bg-secondary" "Aún no reclamaron items" sinResponder ]
             ]
         ]
 
