@@ -106,12 +106,16 @@ update : Msg -> Model -> ( Model, Effect Msg )
 update msg model =
     case msg of
         PaginaRecibida (Ok pagina) ->
-            marcarLoVisto
-                { model
-                    | eventos = model.eventos ++ pagina.eventos
-                    , siguiente = pagina.siguiente
-                    , pedido = Success ()
-                }
+            let
+                ( marcado, efecto ) =
+                    marcarLoVisto
+                        { model
+                            | eventos = model.eventos ++ pagina.eventos
+                            , siguiente = pagina.siguiente
+                            , pedido = Success ()
+                        }
+            in
+            ( marcado, Effect.batch [ Effect.actualizarHora, efecto ] )
 
         PaginaRecibida (Err error) ->
             ( { model | pedido = Failure error }, Effect.none )

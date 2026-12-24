@@ -1,6 +1,7 @@
 port module Effect exposing
     ( Effect
     , Location
+    , actualizarHora
     , back
     , batch
     , cambiarPreferenciaDeGrupo
@@ -182,6 +183,11 @@ sendToast toast =
 sendStoreMsg : StoreMsg -> Effect msg
 sendStoreMsg toast =
     sendSharedMsg <| Shared.Msg.StoreMsg toast
+
+
+actualizarHora : Effect msg
+actualizarHora =
+    SendSharedMsg Shared.Msg.ActualizarHora
 
 
 sendSharedMsg : Shared.Msg.Msg -> Effect msg
