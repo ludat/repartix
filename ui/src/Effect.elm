@@ -5,6 +5,7 @@ port module Effect exposing
     , back
     , batch
     , cambiarPreferenciaDeGrupo
+    , compartirImagen
     , copy
     , incoming
     , loadExternalUrl
@@ -254,6 +255,19 @@ saveRepartijaIntroDismissed =
         outgoing
             { tag = "SAVE_REPARTIJA_INTRO_DISMISSED"
             , data = Json.Encode.null
+            }
+
+
+compartirImagen : { selector : String, nombre : String } -> Effect msg
+compartirImagen { selector, nombre } =
+    SendCmd <|
+        outgoing
+            { tag = "SHARE_IMAGE"
+            , data =
+                Json.Encode.object
+                    [ ( "selector", Json.Encode.string selector )
+                    , ( "nombre", Json.Encode.string nombre )
+                    ]
             }
 
 

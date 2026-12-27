@@ -40,6 +40,7 @@ serverT =
         { _routeGrupoGet = handleShowGrupo
         , _routeGrupoPost = handleCreateGrupo
         , _routeGrupoGetNetos = handleGetNetos
+        , _routeGrupoRetrospectivaGet = handleGetRetrospectiva
         , _routeGrupoEventosGet = handleGetEventos
         , _routeGrupoNovedadesGet = handleGetNovedades
         , _routeGrupoEventosVistosPut = handleMarcarVisto

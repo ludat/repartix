@@ -22,4 +22,4 @@ type alias Msg =
 page : Shared.Model -> Route () -> Page Model Msg
 page shared _ =
     Page.new (Home.config Home.SiempreLanding shared)
-        |> Page.withLayout (\_ -> Layouts.Default {})
+        |> Page.withLayout (\_ -> Layouts.Default { retrospectiva = False })

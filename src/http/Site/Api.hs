@@ -16,6 +16,7 @@ import Servant
 
 import Repartix
 import Repartix.Evento (Novedades, PaginaDeEventos)
+import Repartix.Retrospectiva (Lamina)
 import Site.Auth (Session)
 
 type SesionOpcional = AuthProtect (Maybe User)
@@ -40,6 +41,8 @@ data Api routes
       routes :- "grupos" :> "nombres" :> QueryParams "id" ULID :> Get '[JSON] [GrupoConNombre]
   , _routeGrupoGetNetos ::
       routes :- "grupo" :> Capture "id" ULID :> "resumen" :> Get '[JSON] ResumenGrupo
+  , _routeGrupoRetrospectivaGet ::
+      routes :- "grupo" :> Capture "id" ULID :> "retrospectiva" :> Get '[JSON] [Lamina]
   , _routeGrupoEventosGet ::
       routes :- "grupo" :> Capture "id" ULID :> "eventos" :> QueryParam "antesDe" ULID :> Get '[JSON] PaginaDeEventos
   , _routeGrupoNovedadesGet ::

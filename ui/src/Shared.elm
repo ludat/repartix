@@ -490,5 +490,8 @@ decodeIncomingPortMessage { tag } =
         "TEXT_COPIED" ->
             Just <| AddToast { level = ToastSuccess, content = "Copiado al portapapeles" }
 
+        "IMAGE_COPIED" ->
+            Just <| AddToast { level = ToastSuccess, content = "Imagen copiada al portapapeles" }
+
         _ ->
             Nothing

@@ -1,4 +1,4 @@
-module Css exposing (barras_precio, eje_vertical, barra_inferior_fija, navbar_bottom, navbar_item, navbar_big_button, navbar_more)
+module Css exposing (barras_precio, eje_vertical, barra_inferior_fija, navbar_bottom, navbar_item, navbar_big_button, navbar_more, retrospectiva, retrospectiva_historia)
 
 import Html
 import Html.Attributes
@@ -37,3 +37,13 @@ navbar_big_button =
 navbar_more : Html.Attribute msg
 navbar_more =
     Html.Attributes.class "navbar-more"
+
+
+retrospectiva : Html.Attribute msg
+retrospectiva =
+    Html.Attributes.class "retrospectiva"
+
+
+retrospectiva_historia : Html.Attribute msg
+retrospectiva_historia =
+    Html.Attributes.class "retrospectiva-historia"

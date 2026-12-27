@@ -1,17 +1,23 @@
 module Layouts.Default exposing (Model, Msg, Props, layout)
 
+import Browser.Events
 import Changelog
 import Components.Bootstrap as Bs
+import Components.Retrospectiva as Retrospectiva
 import Components.Toasts
 import Date exposing (Date)
 import Dict
 import Effect exposing (Effect, Location)
-import Generated.Api exposing (GrupoConNombre, User)
+import Generated.Api as Api exposing (GrupoConNombre, Lamina, ULID, User)
 import Html exposing (Html, a, button, div, h5, hr, i, img, li, span, text, textarea, ul)
 import Html.Attributes as Attr exposing (class, classList, type_)
 import Html.Events exposing (onClick, onInput)
+import Json.Decode as Decode
 import Layout exposing (Layout)
+import Models.Grupo exposing (grupoIdFromPath)
 import Models.Opinion as Opinion exposing (Opinion(..))
+import Models.Store as Store
+import Models.Store.Types exposing (Store)
 import Models.TusGrupos as TusGrupos
 import RemoteData exposing (RemoteData(..), WebData)
 import Route exposing (Route)
@@ -25,16 +31,16 @@ import View exposing (View)
 
 
 type alias Props =
-    {}
+    { retrospectiva : Bool }
 
 
 layout : Props -> Shared.Model -> Route () -> Layout () Model Msg contentMsg
-layout _ shared route =
+layout props shared route =
     Layout.new
-        { init = \() -> init
-        , update = update shared.lastReadChangelog shared.today
-        , view = view (currentLocation route) shared.toasties shared.lastReadChangelog shared.today shared.currentUser (TusGrupos.vigentes (TusGrupos.clave shared.currentUser shared.preferenciasDeGrupos) shared.tusGrupos)
-        , subscriptions = subscriptions
+        { init = \() -> init (currentLocation route)
+        , update = update (currentLocation route) shared.lastReadChangelog shared.today
+        , view = view props shared.store (currentLocation route) shared.toasties shared.lastReadChangelog shared.today shared.currentUser (TusGrupos.vigentes (TusGrupos.clave shared.currentUser shared.preferenciasDeGrupos) shared.tusGrupos)
+        , subscriptions = subscriptions (retrospectivaAbierta (currentLocation route))
         }
 
 
@@ -53,19 +59,48 @@ type alias Model =
     , changelogOpinion : Maybe Opinion
     , feedbackOpen : Bool
     , feedbackText : String
+    , laminaDeRetrospectiva : Int
+    , retrospectiva : Maybe { grupoId : ULID, laminas : WebData (List Lamina) }
     }
 
 
-init : ( Model, Effect Msg )
-init =
-    ( { navBarOpen = False
-      , changelogOpen = False
-      , changelogOpinion = Nothing
-      , feedbackOpen = False
-      , feedbackText = ""
-      }
-    , Effect.none
-    )
+init : Location -> ( Model, Effect Msg )
+init location =
+    let
+        modelo =
+            { navBarOpen = False
+            , changelogOpen = False
+            , changelogOpinion = Nothing
+            , feedbackOpen = False
+            , feedbackText = ""
+            , laminaDeRetrospectiva = 0
+            , retrospectiva = Nothing
+            }
+    in
+    if retrospectivaAbierta location then
+        pedirRetrospectiva location modelo
+
+    else
+        ( modelo, Effect.none )
+
+
+pedirRetrospectiva : Location -> Model -> ( Model, Effect Msg )
+pedirRetrospectiva location model =
+    case grupoIdFromPath location.path of
+        Just grupoId ->
+            ( { model | retrospectiva = Just { grupoId = grupoId, laminas = Loading } }
+            , Effect.sendCmd (Api.getGrupoByIdRetrospectiva grupoId (RemoteData.fromResult >> LaminasDeRetrospectivaRecibidas grupoId))
+            )
+
+        Nothing ->
+            ( model, Effect.none )
+
+
+laminasDeRetrospectiva : Model -> WebData (List Lamina)
+laminasDeRetrospectiva model =
+    model.retrospectiva
+        |> Maybe.map .laminas
+        |> Maybe.withDefault Loading
 
 
 
@@ -87,10 +122,16 @@ type Msg
     | SendFeedback
     | DoLogout
     | OpenTusGrupos
+    | AbrirRetrospectiva
+    | CerrarRetrospectiva
+    | IrALaminaDeRetrospectiva Int
+    | CompartirRetrospectiva
+    | VerResumenDesdeRetrospectiva
+    | LaminasDeRetrospectivaRecibidas ULID (WebData (List Lamina))
 
 
-update : Maybe Date -> Date -> Msg -> Model -> ( Model, Effect Msg )
-update lastReadChangelog now msg model =
+update : Location -> Maybe Date -> Date -> Msg -> Model -> ( Model, Effect Msg )
+update location lastReadChangelog now msg model =
     case msg of
         ToastMsg toastMsg ->
             ( model
@@ -186,10 +227,74 @@ update lastReadChangelog now msg model =
             , Effect.sendSharedMsg Shared.FetchTusGrupos
             )
 
+        AbrirRetrospectiva ->
+            let
+                ( conLaminas, pedido ) =
+                    pedirRetrospectiva location { model | laminaDeRetrospectiva = 0 }
+            in
+            ( conLaminas
+            , Effect.batch [ pedido, Effect.pushRoute (conRetrospectiva location) ]
+            )
 
-subscriptions : Model -> Sub Msg
-subscriptions _ =
-    Sub.none
+        LaminasDeRetrospectivaRecibidas grupoId laminas ->
+            if Maybe.map .grupoId model.retrospectiva == Just grupoId then
+                ( { model | retrospectiva = Just { grupoId = grupoId, laminas = laminas } }
+                , Effect.none
+                )
+
+            else
+                ( model, Effect.none )
+
+        VerResumenDesdeRetrospectiva ->
+            case grupoIdFromPath location.path of
+                Just grupoId ->
+                    ( model
+                    , Effect.pushRoute { path = Path.Grupos_Id_ { id = grupoId }, query = Dict.empty, hash = Nothing }
+                    )
+
+                Nothing ->
+                    ( model, Effect.none )
+
+        CerrarRetrospectiva ->
+            ( model
+            , Effect.replaceRoute { location | query = Dict.remove parametroDeRetrospectiva location.query }
+            )
+
+        IrALaminaDeRetrospectiva lamina ->
+            ( { model | laminaDeRetrospectiva = clamp 0 (Retrospectiva.cantidadDePantallas (laminasDeRetrospectiva model) - 1) lamina }
+            , Effect.none
+            )
+
+        CompartirRetrospectiva ->
+            ( model
+            , Effect.compartirImagen { selector = "#retrospectiva .retrospectiva-historia", nombre = "retrospectiva" }
+            )
+
+
+subscriptions : Bool -> Model -> Sub Msg
+subscriptions abierta model =
+    if abierta then
+        Browser.Events.onKeyDown
+            (Decode.field "key" Decode.string
+                |> Decode.andThen
+                    (\tecla ->
+                        case tecla of
+                            "ArrowLeft" ->
+                                Decode.succeed (IrALaminaDeRetrospectiva (model.laminaDeRetrospectiva - 1))
+
+                            "ArrowRight" ->
+                                Decode.succeed (IrALaminaDeRetrospectiva (model.laminaDeRetrospectiva + 1))
+
+                            "Escape" ->
+                                Decode.succeed CerrarRetrospectiva
+
+                            _ ->
+                                Decode.fail tecla
+                    )
+            )
+
+    else
+        Sub.none
 
 
 
@@ -197,7 +302,9 @@ subscriptions _ =
 
 
 view :
-    Location
+    Props
+    -> Store
+    -> Location
     -> Toasts
     -> Maybe Date
     -> Date
@@ -205,7 +312,7 @@ view :
     -> WebData (List GrupoConNombre)
     -> { toContentMsg : Msg -> contentMsg, content : View contentMsg, model : Model }
     -> View contentMsg
-view location toasts lastReadChangelog now currentUser tusGrupos { toContentMsg, model, content } =
+view props store location toasts lastReadChangelog now currentUser tusGrupos { toContentMsg, model, content } =
     let
         recentEntries =
             Changelog.recentChangelog lastReadChangelog now
@@ -221,7 +328,7 @@ view location toasts lastReadChangelog now currentUser tusGrupos { toContentMsg,
             content.title
     , body =
         [ Html.map toContentMsg <|
-            viewNavbar location unread currentUser tusGrupos
+            viewNavbar props.retrospectiva location unread currentUser tusGrupos
         , Html.map toContentMsg <|
             viewOffcanvas location model unread currentUser tusGrupos
         , Html.map toContentMsg <|
@@ -230,13 +337,15 @@ view location toasts lastReadChangelog now currentUser tusGrupos { toContentMsg,
             viewFeedbackModal model
         , Html.map toContentMsg <|
             Components.Toasts.view ToastMsg toasts
+        , Html.map toContentMsg <|
+            viewRetrospectiva store location model
         ]
             ++ content.body
     }
 
 
-viewNavbar : Location -> Int -> WebData User -> WebData (List GrupoConNombre) -> Html Msg
-viewNavbar location unread currentUser tusGrupos =
+viewNavbar : Bool -> Location -> Int -> WebData User -> WebData (List GrupoConNombre) -> Html Msg
+viewNavbar retrospectiva location unread currentUser tusGrupos =
     Bs.navbar [ Attr.id "navbar" ]
         [ button
             [ type_ "button"
@@ -248,6 +357,7 @@ viewNavbar location unread currentUser tusGrupos =
             [ span [ class "navbar-toggler-icon" ] [] ]
         , Bs.navbarBrand [ Attr.href "#", class "py-0" ]
             [ img [ Attr.src "/logo.svg", Attr.alt "Repartix", Attr.height 28 ] [] ]
+        , viewBotonDeRetrospectiva retrospectiva
         , div [ class "ms-auto d-flex align-items-center gap-2" ]
             [ viewTusGrupos location currentUser tusGrupos
             , if unread > 0 then
@@ -269,6 +379,62 @@ viewNavbar location unread currentUser tusGrupos =
             , viewUserIcon location currentUser
             ]
         ]
+
+
+viewBotonDeRetrospectiva : Bool -> Html Msg
+viewBotonDeRetrospectiva disponible =
+    if disponible then
+        button
+            [ type_ "button"
+            , Attr.id "navbar-retrospectiva"
+            , class "btn btn-link p-1 lh-1"
+            , Attr.title "Retrospectiva del grupo"
+            , Attr.attribute "aria-label" "Ver la retrospectiva del grupo"
+            , Telemetry.click "navbar.retrospectiva"
+            , onClick AbrirRetrospectiva
+            ]
+            [ img [ Attr.src "/retrospectiva/icono.png", Attr.alt "", Attr.width 32, Attr.height 32 ] [] ]
+
+    else
+        text ""
+
+
+viewRetrospectiva : Store -> Location -> Model -> Html Msg
+viewRetrospectiva store location model =
+    case ( retrospectivaAbierta location, grupoIdFromPath location.path ) of
+        ( True, Just grupoId ) ->
+            case Store.getGrupo grupoId store of
+                Success grupo ->
+                    Retrospectiva.view
+                        { onCerrar = CerrarRetrospectiva
+                        , onIrA = IrALaminaDeRetrospectiva
+                        , onCompartir = CompartirRetrospectiva
+                        , onVerResumen = VerResumenDesdeRetrospectiva
+                        }
+                        model.laminaDeRetrospectiva
+                        grupo
+                        (laminasDeRetrospectiva model)
+
+                _ ->
+                    text ""
+
+        _ ->
+            text ""
+
+
+parametroDeRetrospectiva : String
+parametroDeRetrospectiva =
+    "retrospectiva"
+
+
+retrospectivaAbierta : Location -> Bool
+retrospectivaAbierta location =
+    Dict.member parametroDeRetrospectiva location.query
+
+
+conRetrospectiva : Location -> Location
+conRetrospectiva location =
+    { location | query = Dict.insert parametroDeRetrospectiva "" location.query }
 
 
 viewTusGrupos : Location -> WebData User -> WebData (List GrupoConNombre) -> Html Msg

@@ -23,6 +23,7 @@ import Servant.Foreign (Foreign, HasForeign (..))
 import Repartix
 import Repartix.Evento qualified as E
 import Repartix.PorParticipante (PorParticipante)
+import Repartix.Retrospectiva (Lamina, Premio)
 import Site.Api
 
 -- | servant-elm has no 'HasForeign' instance for 'AuthProtect', so codegen
@@ -169,6 +170,8 @@ generateElmFiles = do
     , DefineElm (Proxy :: Proxy PedidoDePreviewDeAccion)
     , DefineElm (Proxy :: Proxy PreviewDeAccion)
     , DefineElm (Proxy :: Proxy ResultadoPreviewDeAccion)
+    , DefineElm (Proxy :: Proxy Premio)
+    , DefineElm (Proxy :: Proxy Lamina)
     ]
     (Proxy :: Proxy (ToServantApi Api))
 

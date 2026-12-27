@@ -22,6 +22,7 @@ import Layouts.Default
 import Models.Grupo exposing (GrupoLike, claimErrorMessage, estaCongelado, findParticipante, grupoIdFromPath, ownedParticipante, participanteErrorFromHttp)
 import Models.PreferenciasDeGrupo exposing (CambioDePreferencia(..))
 import Models.Repartija as Repartija
+import Models.Retrospectiva as Retrospectiva
 import Models.Store as Store
 import Models.Store.Types exposing (Store)
 import Models.Transferencia as Transferencia
@@ -68,7 +69,7 @@ layout _ shared route =
                 shared.currentUser
         , subscriptions = subscriptions
         }
-        |> Layout.withParentProps {}
+        |> Layout.withParentProps { retrospectiva = grupoId |> Maybe.map (\id -> Retrospectiva.disponible shared.today id shared.store) |> Maybe.withDefault False }
         |> Layout.withOnUrlChanged UrlChanged
 
 
@@ -129,6 +130,7 @@ init transferenciaCtx route =
         [ Effect.map PagoModalMsg modalEffect
         , Effect.map TransferenciaModalMsg transferenciaEffect
         , Store.ensureTransferencias transferenciaCtx.grupoId
+        , Store.ensurePagos transferenciaCtx.grupoId transferenciaCtx.store
         , if esHistorial route.path then
             Effect.none
 

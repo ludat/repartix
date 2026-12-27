@@ -27,6 +27,7 @@ library
       Repartix.Ponderaciones
       Repartix.PorParticipante
       Repartix.Repartija
+      Repartix.Retrospectiva
       Repartix.TasaDeCambio
       Repartix.TestUtils
       Repartix.ULID
@@ -613,6 +614,7 @@ test-suite spec
       Repartix.Repartija.ValidarClaimSpec
       Repartix.RepartijaSpec
       Repartix.ResumenGuardadoSpec
+      Repartix.RetrospectivaSpec
       Repartix.TasaDeCambioSpec
       Repartix.Telemetry.QueryTracingSpec
       Repartix.Telemetry.ScribeSpec
