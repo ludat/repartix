@@ -4,6 +4,7 @@ import "bootstrap";
 import "./styles.css";
 import "./stepper.css";
 import "./js/MontoInput";
+import { compartirImagen } from "./js/compartirImagen";
 import {
   initTelemetry,
   isSectionSeen,
@@ -323,6 +324,13 @@ export const onReady = ({ app, env }) => {
               recordEvent("app.share", { outcome: "unsupported" });
             }
           }
+          break;
+
+        case "SHARE_IMAGE":
+          compartirImagen(data, {
+            alCopiar: () => app.ports.incoming.send({ tag: "IMAGE_COPIED", data: null }),
+            registrar: (atributos) => recordEvent("app.share_image", atributos),
+          });
           break;
 
         case "SEND_FEEDBACK":

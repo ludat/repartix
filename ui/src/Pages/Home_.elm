@@ -31,7 +31,7 @@ page shared _ =
     -- elm-land reconoce el tipo de página buscando `Page.new` en `page`, así
     -- que no puede quedar escondido en `config`.
     Page.new (config SegunSesion shared)
-        |> Page.withLayout (\_ -> Layouts.Default {})
+        |> Page.withLayout (\_ -> Layouts.Default { retrospectiva = False })
 
 
 {-| `/` muestra la landing a quien no inició sesión y la home a quien sí;

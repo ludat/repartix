@@ -13,6 +13,7 @@ module Site.Handler.Grupos (
   handleGetNovedades,
   handleMarcarVisto,
   handleGetNetos,
+  handleGetRetrospectiva,
   handleGuardarTasasDeCambio,
   handleShowGrupo,
   handleUnclaimParticipante,
@@ -41,6 +42,7 @@ import Repartix.Persistence (
   deleteShallowParticipante,
   editarParticipante,
   existeGrupo,
+  fetchDatosDeRetrospectiva,
   fetchEventos,
   fetchGrupo,
   fetchGruposForUser,
@@ -55,6 +57,7 @@ import Repartix.Persistence (
   updateGrupo,
   withGrupoDescongelado,
  )
+import Repartix.Retrospectiva (Lamina, laminasDeRetrospectiva)
 import Site.Api
 import Site.Handler.Utils
 import Site.Types
@@ -248,3 +251,10 @@ handleMarcarVisto grupoId participanteId eventoId =
         fetchNovedades grupoId participanteId
     )
     `orElseMay` throwJsonError err404 "Participante no encontrado"
+
+handleGetRetrospectiva :: ULID -> AppHandler [Lamina]
+handleGetRetrospectiva grupoId = do
+  datos <-
+    runBeamFastRead (fetchDatosDeRetrospectiva grupoId)
+      `orElseMay` throwJsonError err404 "Grupo no encontrado"
+  pure $ laminasDeRetrospectiva datos

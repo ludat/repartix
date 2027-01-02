@@ -35,7 +35,7 @@ page _ _ =
         , subscriptions = \_ -> Sub.none
         , view = view
         }
-        |> Page.withLayout (\_ -> Layouts.Default {})
+        |> Page.withLayout (\_ -> Layouts.Default { retrospectiva = False })
 
 
 type alias Model =

@@ -94,6 +94,7 @@ module Repartix.Persistence (
   topeDeNovedades,
   topeDeNovedadesDelDashboard,
   fetchUbicacionDeClaim,
+  fetchDatosDeRetrospectiva,
 ) where
 
 import Conferer qualified
@@ -129,6 +130,7 @@ import Repartix.Persistence.Schema
 import Repartix.Persistence.UbicacionDeRepartija (UbicacionDeRepartija (..))
 import Repartix.PgRoll qualified as PgRoll
 import Repartix.PorParticipante qualified as PorParticipante
+import Repartix.Retrospectiva qualified as R
 import Repartix.Telemetry qualified as Telemetry
 import Repartix.ULID (MonadGenerarULID (..), ULID, nullUlid)
 import Repartix.ULID qualified as ULID
@@ -2350,3 +2352,110 @@ marcarEventosVistos grupoId participanteId eventoId =
           (\fila nueva -> fila.ultimo_evento_id <-. nueva.ultimo_evento_id)
           (\fila nueva -> current_ fila.ultimo_evento_id <. nueva.ultimo_evento_id)
       )
+
+fetchDatosDeRetrospectiva :: ULID -> Pg (Maybe R.DatosDeRetrospectiva)
+fetchDatosDeRetrospectiva grupoId = do
+  maybeGrupo <- fetchGrupo grupoId
+  for maybeGrupo $ \grupo -> do
+    pagos <- runSelectReturningList $ select $ do
+      pago <- all_ db.pagos
+      guard_ (pago.pagoGrupo ==. GrupoId (val_ grupoId))
+      pure pago
+    partes <- runSelectReturningList $ select $ do
+      fila <- all_ db.pagado_y_consumido_en_gasto
+      guard_ (fila.grupo ==. GrupoId (val_ grupoId))
+      pure fila
+    filasDeItems <- runSelectReturningList $ select $ do
+      pago <- all_ db.pagos
+      guard_ (pago.pagoGrupo ==. GrupoId (val_ grupoId))
+      repartija <- all_ db.repartijas
+      guard_ (repartija.distribucion ==. pago.distribucion_pagadores ||. repartija.distribucion ==. pago.distribucion_deudores)
+      item <- all_ db.repartija_items
+      guard_ (item.repartijaitemRepartija `references_` repartija)
+      pure (pago.pagoId, pago.pagoMoneda, item)
+    claims <- claimsDeItems (fmap (\(_, _, item) -> RepartijaItemId item.repartijaitemId) filasDeItems)
+    noConsumieron <- runSelectReturningList $ select $ do
+      pago <- all_ db.pagos
+      guard_ (pago.pagoGrupo ==. GrupoId (val_ grupoId))
+      repartija <- all_ db.repartijas
+      guard_ (repartija.distribucion ==. pago.distribucion_pagadores ||. repartija.distribucion ==. pago.distribucion_deudores)
+      fila <- all_ db.repartija_no_consumieron
+      guard_ (fila.repartija `references_` repartija)
+      pure fila.participante
+    transferencias <- fetchTransferencias grupoId
+    creaciones <- runSelectReturningList $ select $ do
+      evento <- all_ db.eventos_grupo
+      guard_ (evento.grupo ==. GrupoId (val_ grupoId))
+      guard_ (evento.tipo ==. val_ tipoDeGrupoCreado)
+      pure evento.id
+    cargas <-
+      if null creaciones
+        then pure Nothing
+        else fmap Just $ runSelectReturningList $ select $ do
+          evento <- all_ db.eventos_grupo
+          guard_ (evento.grupo ==. GrupoId (val_ grupoId))
+          guard_ (evento.tipo `in_` [val_ tipoDePagoCreado, val_ tipoDePagoEditado])
+          guard_ (isJust_ evento.actor_participante_id)
+          pure (evento.actor_participante_id, evento.ocurrido_at, evento.tipo)
+    let claimsPorItem = Map.fromListWith (<>) [(c.itemId, [c]) | c <- claims]
+    pure
+      R.DatosDeRetrospectiva
+        { R.grupo = grupo
+        , R.gastos =
+            pagos
+              & fmap
+                ( \pago ->
+                    R.GastoDeRetrospectiva
+                      { R.id = pago.pagoId
+                      , R.nombre = pago.pagoNombre
+                      , R.fecha = pago.fecha
+                      , R.monto = desdeUnidadesMinimas pago.pagoMoneda pago.pagoMontoEnUnidadesMinimas
+                      , R.moneda = pago.pagoMoneda
+                      }
+                )
+        , R.partes =
+            partes
+              & fmap
+                ( \fila ->
+                    R.ParteDeGasto
+                      { R.gasto = case fila.gasto of PagoId p -> p
+                      , R.participante = M.ParticipanteId (ulidDeParticipante fila.participante)
+                      , R.pagado = desdeUnidadesMinimas fila.moneda fila.pagado_en_unidades_minimas
+                      , R.consumido = desdeUnidadesMinimas fila.moneda fila.consumido_en_unidades_minimas
+                      , R.moneda = fila.moneda
+                      }
+                )
+        , R.items =
+            filasDeItems
+              & fmap
+                ( \(pagoId, moneda, item) ->
+                    R.ItemDeRetrospectiva
+                      { R.gasto = pagoId
+                      , R.nombre = item.repartijaitemNombre
+                      , R.monto = desdeUnidadesMinimas moneda item.repartijaitemMontoEnUnidadesMinimas
+                      , R.moneda = moneda
+                      , R.cantidad = fromIntegral item.repartijaitemCantidad
+                      , R.reclamos =
+                          Map.findWithDefault [] item.repartijaitemId claimsPorItem
+                            & fmap (\c -> R.ReclamoDeItem{R.participante = c.participante, R.cantidad = c.cantidad})
+                      }
+                )
+        , R.noConsumieron = fmap (M.ParticipanteId . ulidDeParticipante) noConsumieron
+        , R.transferencias = transferencias
+        , R.cargas =
+            cargas
+              <&> mapMaybe
+                ( \(participante, ocurridoAt, tipo) ->
+                    participante
+                      <&> \actor ->
+                        R.CargaDeGasto
+                          { R.participante = M.ParticipanteId actor
+                          , R.ocurridoAt = ocurridoAt
+                          , R.esAlta = tipo == tipoDePagoCreado
+                          }
+                )
+        }
+  where
+    tipoDeGrupoCreado = "grupo.creado.v1"
+    tipoDePagoCreado = "pago.creado.v1"
+    tipoDePagoEditado = "pago.editado.v1"

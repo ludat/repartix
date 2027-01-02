@@ -2404,6 +2404,123 @@ jsonEncResultadoPreviewDeAccion  val =
     in encodeSumObjectWithSingleField keyval val
 
 
+
+type Premio  =
+    Mecenas {porcentaje: Int}
+    | Gloton {porcentaje: Int}
+    | Rayo {minutos: Int}
+    | Infaltable {gastos: Int, total: Int}
+    | PagadorSerial {gastos: Int}
+    | GranGasto {gasto: String, porcentaje: Int}
+    | Equilibrista {porcentaje: Int}
+    | Pedidor {items: Int}
+    | Gourmet {item: String}
+    | Abstemio {veces: Int}
+    | Fundador {fecha: Day}
+    | BienAcompanado {porcentaje: Int}
+    | LoboSolitario {porcentaje: Int}
+    | DuplaInseparable {gastos: Int}
+    | VueltaTriunfal {diasDeSilencio: Int}
+    | Administrador {cargas: Int}
+    | Noctambulo {cargas: Int}
+
+jsonDecPremio : Json.Decode.Decoder ( Premio )
+jsonDecPremio =
+    let jsonDecDictPremio = Dict.fromList
+            [ ("Mecenas", Json.Decode.lazy (\_ -> Json.Decode.map Mecenas (   Json.Decode.succeed (\pporcentaje -> { porcentaje = pporcentaje })    |> required "porcentaje" (Json.Decode.int))))
+            , ("Gloton", Json.Decode.lazy (\_ -> Json.Decode.map Gloton (   Json.Decode.succeed (\pporcentaje -> { porcentaje = pporcentaje })    |> required "porcentaje" (Json.Decode.int))))
+            , ("Rayo", Json.Decode.lazy (\_ -> Json.Decode.map Rayo (   Json.Decode.succeed (\pminutos -> { minutos = pminutos })    |> required "minutos" (Json.Decode.int))))
+            , ("Infaltable", Json.Decode.lazy (\_ -> Json.Decode.map Infaltable (   Json.Decode.succeed (\pgastos ptotal -> { gastos = pgastos, total = ptotal })    |> required "gastos" (Json.Decode.int)    |> required "total" (Json.Decode.int))))
+            , ("PagadorSerial", Json.Decode.lazy (\_ -> Json.Decode.map PagadorSerial (   Json.Decode.succeed (\pgastos -> { gastos = pgastos })    |> required "gastos" (Json.Decode.int))))
+            , ("GranGasto", Json.Decode.lazy (\_ -> Json.Decode.map GranGasto (   Json.Decode.succeed (\pgasto pporcentaje -> { gasto = pgasto, porcentaje = pporcentaje })    |> required "gasto" (Json.Decode.string)    |> required "porcentaje" (Json.Decode.int))))
+            , ("Equilibrista", Json.Decode.lazy (\_ -> Json.Decode.map Equilibrista (   Json.Decode.succeed (\pporcentaje -> { porcentaje = pporcentaje })    |> required "porcentaje" (Json.Decode.int))))
+            , ("Pedidor", Json.Decode.lazy (\_ -> Json.Decode.map Pedidor (   Json.Decode.succeed (\pitems -> { items = pitems })    |> required "items" (Json.Decode.int))))
+            , ("Gourmet", Json.Decode.lazy (\_ -> Json.Decode.map Gourmet (   Json.Decode.succeed (\pitem -> { item = pitem })    |> required "item" (Json.Decode.string))))
+            , ("Abstemio", Json.Decode.lazy (\_ -> Json.Decode.map Abstemio (   Json.Decode.succeed (\pveces -> { veces = pveces })    |> required "veces" (Json.Decode.int))))
+            , ("Fundador", Json.Decode.lazy (\_ -> Json.Decode.map Fundador (   Json.Decode.succeed (\pfecha -> { fecha = pfecha })    |> required "fecha" (jsonDecDay))))
+            , ("BienAcompanado", Json.Decode.lazy (\_ -> Json.Decode.map BienAcompanado (   Json.Decode.succeed (\pporcentaje -> { porcentaje = pporcentaje })    |> required "porcentaje" (Json.Decode.int))))
+            , ("LoboSolitario", Json.Decode.lazy (\_ -> Json.Decode.map LoboSolitario (   Json.Decode.succeed (\pporcentaje -> { porcentaje = pporcentaje })    |> required "porcentaje" (Json.Decode.int))))
+            , ("DuplaInseparable", Json.Decode.lazy (\_ -> Json.Decode.map DuplaInseparable (   Json.Decode.succeed (\pgastos -> { gastos = pgastos })    |> required "gastos" (Json.Decode.int))))
+            , ("VueltaTriunfal", Json.Decode.lazy (\_ -> Json.Decode.map VueltaTriunfal (   Json.Decode.succeed (\pdiasDeSilencio -> { diasDeSilencio = pdiasDeSilencio })    |> required "diasDeSilencio" (Json.Decode.int))))
+            , ("Administrador", Json.Decode.lazy (\_ -> Json.Decode.map Administrador (   Json.Decode.succeed (\pcargas -> { cargas = pcargas })    |> required "cargas" (Json.Decode.int))))
+            , ("Noctambulo", Json.Decode.lazy (\_ -> Json.Decode.map Noctambulo (   Json.Decode.succeed (\pcargas -> { cargas = pcargas })    |> required "cargas" (Json.Decode.int))))
+            ]
+    in  decodeSumObjectWithSingleField  "Premio" jsonDecDictPremio
+
+jsonEncPremio : Premio -> Value
+jsonEncPremio  val =
+    let keyval v = case v of
+                    Mecenas vs -> ("Mecenas", encodeObject [("porcentaje", Json.Encode.int vs.porcentaje)])
+                    Gloton vs -> ("Gloton", encodeObject [("porcentaje", Json.Encode.int vs.porcentaje)])
+                    Rayo vs -> ("Rayo", encodeObject [("minutos", Json.Encode.int vs.minutos)])
+                    Infaltable vs -> ("Infaltable", encodeObject [("gastos", Json.Encode.int vs.gastos), ("total", Json.Encode.int vs.total)])
+                    PagadorSerial vs -> ("PagadorSerial", encodeObject [("gastos", Json.Encode.int vs.gastos)])
+                    GranGasto vs -> ("GranGasto", encodeObject [("gasto", Json.Encode.string vs.gasto), ("porcentaje", Json.Encode.int vs.porcentaje)])
+                    Equilibrista vs -> ("Equilibrista", encodeObject [("porcentaje", Json.Encode.int vs.porcentaje)])
+                    Pedidor vs -> ("Pedidor", encodeObject [("items", Json.Encode.int vs.items)])
+                    Gourmet vs -> ("Gourmet", encodeObject [("item", Json.Encode.string vs.item)])
+                    Abstemio vs -> ("Abstemio", encodeObject [("veces", Json.Encode.int vs.veces)])
+                    Fundador vs -> ("Fundador", encodeObject [("fecha", jsonEncDay vs.fecha)])
+                    BienAcompanado vs -> ("BienAcompanado", encodeObject [("porcentaje", Json.Encode.int vs.porcentaje)])
+                    LoboSolitario vs -> ("LoboSolitario", encodeObject [("porcentaje", Json.Encode.int vs.porcentaje)])
+                    DuplaInseparable vs -> ("DuplaInseparable", encodeObject [("gastos", Json.Encode.int vs.gastos)])
+                    VueltaTriunfal vs -> ("VueltaTriunfal", encodeObject [("diasDeSilencio", Json.Encode.int vs.diasDeSilencio)])
+                    Administrador vs -> ("Administrador", encodeObject [("cargas", Json.Encode.int vs.cargas)])
+                    Noctambulo vs -> ("Noctambulo", encodeObject [("cargas", Json.Encode.int vs.cargas)])
+    in encodeSumObjectWithSingleField keyval val
+
+
+
+type Lamina  =
+    LaminaDuracion {desde: Day, hasta: Day, dias: Int}
+    | LaminaGastos {cantidad: Int, diasDistintos: Int}
+    | LaminaMesMasMovido {anio: Int, mes: Int, cantidad: Int}
+    | LaminaGranDia {dia: Day, cantidad: Int, porcentajeDelTotal: Int}
+    | LaminaParticipantes {cantidad: Int, conCuenta: Int}
+    | LaminaRachaDeMeses {meses: Int}
+    | LaminaMonedas {monedas: (List Moneda)}
+    | LaminaRepartijas {tickets: Int, items: Int}
+    | LaminaTransferenciasSaldadas {cantidad: Int}
+    | LaminaPremio {premio: Premio, ganadores: (List ParticipanteId)}
+    | LaminaTodosIguales {participantes: Int}
+    | LaminaASaldar {pendientes: Int}
+
+jsonDecLamina : Json.Decode.Decoder ( Lamina )
+jsonDecLamina =
+    let jsonDecDictLamina = Dict.fromList
+            [ ("LaminaDuracion", Json.Decode.lazy (\_ -> Json.Decode.map LaminaDuracion (   Json.Decode.succeed (\pdesde phasta pdias -> { desde = pdesde, hasta = phasta, dias = pdias })    |> required "desde" (jsonDecDay)    |> required "hasta" (jsonDecDay)    |> required "dias" (Json.Decode.int))))
+            , ("LaminaGastos", Json.Decode.lazy (\_ -> Json.Decode.map LaminaGastos (   Json.Decode.succeed (\pcantidad pdiasDistintos -> { cantidad = pcantidad, diasDistintos = pdiasDistintos })    |> required "cantidad" (Json.Decode.int)    |> required "diasDistintos" (Json.Decode.int))))
+            , ("LaminaMesMasMovido", Json.Decode.lazy (\_ -> Json.Decode.map LaminaMesMasMovido (   Json.Decode.succeed (\panio pmes pcantidad -> { anio = panio, mes = pmes, cantidad = pcantidad })    |> required "anio" (Json.Decode.int)    |> required "mes" (Json.Decode.int)    |> required "cantidad" (Json.Decode.int))))
+            , ("LaminaGranDia", Json.Decode.lazy (\_ -> Json.Decode.map LaminaGranDia (   Json.Decode.succeed (\pdia pcantidad pporcentajeDelTotal -> { dia = pdia, cantidad = pcantidad, porcentajeDelTotal = pporcentajeDelTotal })    |> required "dia" (jsonDecDay)    |> required "cantidad" (Json.Decode.int)    |> required "porcentajeDelTotal" (Json.Decode.int))))
+            , ("LaminaParticipantes", Json.Decode.lazy (\_ -> Json.Decode.map LaminaParticipantes (   Json.Decode.succeed (\pcantidad pconCuenta -> { cantidad = pcantidad, conCuenta = pconCuenta })    |> required "cantidad" (Json.Decode.int)    |> required "conCuenta" (Json.Decode.int))))
+            , ("LaminaRachaDeMeses", Json.Decode.lazy (\_ -> Json.Decode.map LaminaRachaDeMeses (   Json.Decode.succeed (\pmeses -> { meses = pmeses })    |> required "meses" (Json.Decode.int))))
+            , ("LaminaMonedas", Json.Decode.lazy (\_ -> Json.Decode.map LaminaMonedas (   Json.Decode.succeed (\pmonedas -> { monedas = pmonedas })    |> required "monedas" (Json.Decode.list (jsonDecMoneda)))))
+            , ("LaminaRepartijas", Json.Decode.lazy (\_ -> Json.Decode.map LaminaRepartijas (   Json.Decode.succeed (\ptickets pitems -> { tickets = ptickets, items = pitems })    |> required "tickets" (Json.Decode.int)    |> required "items" (Json.Decode.int))))
+            , ("LaminaTransferenciasSaldadas", Json.Decode.lazy (\_ -> Json.Decode.map LaminaTransferenciasSaldadas (   Json.Decode.succeed (\pcantidad -> { cantidad = pcantidad })    |> required "cantidad" (Json.Decode.int))))
+            , ("LaminaPremio", Json.Decode.lazy (\_ -> Json.Decode.map LaminaPremio (   Json.Decode.succeed (\ppremio pganadores -> { premio = ppremio, ganadores = pganadores })    |> required "premio" (jsonDecPremio)    |> required "ganadores" (Json.Decode.list (jsonDecParticipanteId)))))
+            , ("LaminaTodosIguales", Json.Decode.lazy (\_ -> Json.Decode.map LaminaTodosIguales (   Json.Decode.succeed (\pparticipantes -> { participantes = pparticipantes })    |> required "participantes" (Json.Decode.int))))
+            , ("LaminaASaldar", Json.Decode.lazy (\_ -> Json.Decode.map LaminaASaldar (   Json.Decode.succeed (\ppendientes -> { pendientes = ppendientes })    |> required "pendientes" (Json.Decode.int))))
+            ]
+    in  decodeSumObjectWithSingleField  "Lamina" jsonDecDictLamina
+
+jsonEncLamina : Lamina -> Value
+jsonEncLamina  val =
+    let keyval v = case v of
+                    LaminaDuracion vs -> ("LaminaDuracion", encodeObject [("desde", jsonEncDay vs.desde), ("hasta", jsonEncDay vs.hasta), ("dias", Json.Encode.int vs.dias)])
+                    LaminaGastos vs -> ("LaminaGastos", encodeObject [("cantidad", Json.Encode.int vs.cantidad), ("diasDistintos", Json.Encode.int vs.diasDistintos)])
+                    LaminaMesMasMovido vs -> ("LaminaMesMasMovido", encodeObject [("anio", Json.Encode.int vs.anio), ("mes", Json.Encode.int vs.mes), ("cantidad", Json.Encode.int vs.cantidad)])
+                    LaminaGranDia vs -> ("LaminaGranDia", encodeObject [("dia", jsonEncDay vs.dia), ("cantidad", Json.Encode.int vs.cantidad), ("porcentajeDelTotal", Json.Encode.int vs.porcentajeDelTotal)])
+                    LaminaParticipantes vs -> ("LaminaParticipantes", encodeObject [("cantidad", Json.Encode.int vs.cantidad), ("conCuenta", Json.Encode.int vs.conCuenta)])
+                    LaminaRachaDeMeses vs -> ("LaminaRachaDeMeses", encodeObject [("meses", Json.Encode.int vs.meses)])
+                    LaminaMonedas vs -> ("LaminaMonedas", encodeObject [("monedas", (Json.Encode.list jsonEncMoneda) vs.monedas)])
+                    LaminaRepartijas vs -> ("LaminaRepartijas", encodeObject [("tickets", Json.Encode.int vs.tickets), ("items", Json.Encode.int vs.items)])
+                    LaminaTransferenciasSaldadas vs -> ("LaminaTransferenciasSaldadas", encodeObject [("cantidad", Json.Encode.int vs.cantidad)])
+                    LaminaPremio vs -> ("LaminaPremio", encodeObject [("premio", jsonEncPremio vs.premio), ("ganadores", (Json.Encode.list jsonEncParticipanteId) vs.ganadores)])
+                    LaminaTodosIguales vs -> ("LaminaTodosIguales", encodeObject [("participantes", Json.Encode.int vs.participantes)])
+                    LaminaASaldar vs -> ("LaminaASaldar", encodeObject [("pendientes", Json.Encode.int vs.pendientes)])
+    in encodeSumObjectWithSingleField keyval val
+
+
 postGrupo : CreateGrupoParams -> (Result Http.Error  (Grupo)  -> msg) -> Cmd msg
 postGrupo body toMsg =
     let
@@ -2546,6 +2663,36 @@ getGrupoByIdResumen capture_id toMsg =
                 Http.emptyBody
             , expect =
                 Http.expectJson toMsg jsonDecResumenGrupo
+            , timeout =
+                Nothing
+            , tracker =
+                Nothing
+            }
+
+getGrupoByIdRetrospectiva : ULID -> (Result Http.Error  ((List Lamina))  -> msg) -> Cmd msg
+getGrupoByIdRetrospectiva capture_id toMsg =
+    let
+        params =
+            List.filterMap identity
+            (List.concat
+                [])
+    in
+        Http.request
+            { method =
+                "GET"
+            , headers =
+                []
+            , url =
+                Url.Builder.crossOrigin "/api"
+                    [ "grupo"
+                    , (capture_id)
+                    , "retrospectiva"
+                    ]
+                    params
+            , body =
+                Http.emptyBody
+            , expect =
+                Http.expectJson toMsg (Json.Decode.list (jsonDecLamina))
             , timeout =
                 Nothing
             , tracker =

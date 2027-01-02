@@ -19,7 +19,7 @@ page _ _ =
         , subscriptions = \_ -> Sub.none
         , view = \_ -> view
         }
-        |> Page.withLayout (\_ -> Layouts.Default {})
+        |> Page.withLayout (\_ -> Layouts.Default { retrospectiva = False })
 
 
 type alias Model =
